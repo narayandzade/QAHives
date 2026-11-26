@@ -1,6 +1,11 @@
 import sqlalchemy as sa
 from alembic import op
 
+revision = "cca1c3ee4092"
+down_revision = "c7d2e91f4b3a"
+branch_labels = None
+depends_on = None
+
 
 def has_table(name):
     return name in sa.inspect(op.get_bind()).get_table_names()
