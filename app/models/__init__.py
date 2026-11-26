@@ -3,6 +3,7 @@ from app.models.project_test import RESULTS, STATUSES, ProjectTest
 from app.models.run import RESULT_STATUSES, RUN_STATUSES, TRIGGERS, Run, RunResult
 from app.models.setting import Setting
 from app.models.test_case import GROUP_TITLES, PRIORITIES, TestCase
+from app.models.user import User
 
 __all__ = [
     "ENVS",
@@ -20,4 +21,5 @@ __all__ = [
     "RunResult",
     "Setting",
     "TestCase",
+    "User"
 ]

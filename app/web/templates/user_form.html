@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Edit user' if target else 'Add user' }} · Mastermind{% endblock %}
+
+{% block head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/css/dashboard.css">
+<link rel="stylesheet" href="/static/css/auth.css">
+<script src="/static/js/auth.js" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="ov-page">
+  <header class="ov-head">
+    <div class="ov-head-text">
+      <h1 class="ov-title">{{ 'Edit user' if target else 'Add user' }}</h1>
+      <p class="ov-sub">{{ 'Update details, role and access for this account.' if target else 'Create an account and choose what this person can do.' }}</p>
+    </div>
+    <div class="ov-tools">
+      <a class="ov-btn" href="/users"><i class="bi bi-arrow-left"></i> Back to users</a>
+    </div>
+  </header>
+
+  {% if errors %}
+  <div class="au-alert is-error fm-narrow" role="alert"><i class="bi bi-exclamation-octagon"></i><span>Please fix the highlighted fields and try again.</span></div>
+  {% endif %}
+
+  <form class="ov-panel fm-narrow" method="post" action="{{ '/users/%d/edit' % target.id if target else '/users/new' }}" novalidate>
+    <div class="fm-card">
+      <div class="fm-section">
+        <div>
+          <h2 class="fm-section-title">Basic details</h2>
+          <p class="fm-section-sub">Shown in the user list and the account menu.</p>
+        </div>
+        <div class="fm-grid">
+          <div class="au-field fm-span{{ ' has-error' if errors.full_name else '' }}">
+            <label for="full_name">Full name</label>
+            <div class="au-input">
+              <i class="bi bi-person-badge"></i>
+              <input id="full_name" name="full_name" type="text" value="{{ values.full_name }}" placeholder="Jane Cooper" autocomplete="off" maxlength="80" required>
+            </div>
+            {% if errors.full_name %}<div class="au-error">{{ errors.full_name }}</div>{% endif %}
+          </div>
+
+          <div class="au-field{{ ' has-error' if errors.username else '' }}">
+            <label for="username">Username</label>
+            <div class="au-input">
+              <i class="bi bi-at"></i>
+              <input id="username" name="username" type="text" value="{{ values.username }}" placeholder="jane.cooper" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" required>
+            </div>
+            {% if errors.username %}<div class="au-error">{{ errors.username }}</div>{% else %}<div class="au-hint">Lowercase letters, numbers, dot, dash or underscore.</div>{% endif %}
+          </div>
+
+          <div class="au-field{{ ' has-error' if errors.email else '' }}">
+            <label for="email">Email</label>
+            <div class="au-input">
+              <i class="bi bi-envelope"></i>
+              <input id="email" name="email" type="email" value="{{ values.email }}" placeholder="jane@company.com" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="255" required>
+            </div>
+            {% if errors.email %}<div class="au-error">{{ errors.email }}</div>{% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="fm-section">
+        <div>
+          <h2 class="fm-section-title">Access</h2>
+          <p class="fm-section-sub">Administrators can manage users in addition to running tests.</p>
+        </div>
+
+        <div class="au-field{{ ' has-error' if errors.role else '' }}">
+          <div class="fm-roles" role="radiogroup" aria-label="Role">
+            <label class="fm-role">
+              <input type="radio" name="role" value="user" {{ 'checked' if values.role != 'admin' else '' }} {{ 'disabled' if self_edit else '' }}>
+              <span>
+                <i class="bi bi-person"></i>
+                <strong>User</strong>
+                <small>Run tests and view reports.</small>
+              </span>
+            </label>
+            <label class="fm-role">
+              <input type="radio" name="role" value="admin" {{ 'checked' if values.role == 'admin' else '' }} {{ 'disabled' if self_edit else '' }}>
+              <span>
+                <i class="bi bi-shield-lock"></i>
+                <strong>Admin</strong>
+                <small>Everything, plus user management.</small>
+              </span>
+            </label>
+          </div>
+          {% if errors.role %}<div class="au-error">{{ errors.role }}</div>{% endif %}
+        </div>
+
+        <label class="fm-switch">
+          <input type="checkbox" name="is_active" value="1" {{ 'checked' if values.is_active else '' }} {{ 'disabled' if self_edit else '' }}>
+          <span class="fm-track"></span>
+          <span>
+            <strong>Active</strong>
+            <small>Inactive users cannot sign in.</small>
+          </span>
+        </label>
+
+        {% if self_edit %}
+        <div class="fm-lock"><i class="bi bi-lock"></i> You can't change your own role or status.</div>
+        {% endif %}
+      </div>
+
+      <div class="fm-section">
+        <div>
+          <h2 class="fm-section-title">{{ 'Reset password' if target else 'Password' }}</h2>
+          <p class="fm-section-sub">{{ 'Leave both fields empty to keep the current password.' if target else 'At least 8 characters with a letter and a number.' }}</p>
+        </div>
+        <div class="fm-grid">
+          <div class="au-field{{ ' has-error' if errors.password else '' }}">
+            <label for="password">{{ 'New password' if target else 'Password' }}</label>
+            <div class="au-input">
+              <i class="bi bi-lock"></i>
+              <input id="password" name="password" type="password" placeholder="Enter a password" autocomplete="new-password" data-strength {{ '' if target else 'required' }}>
+              <button class="au-eye" type="button" data-toggle="password" aria-label="Show password"><i class="bi bi-eye"></i></button>
+            </div>
+            <div class="fm-meter" data-meter>
+              <div class="fm-meter-bars"><i></i><i></i><i></i><i></i></div>
+              <span></span>
+            </div>
+            {% if errors.password %}<div class="au-error">{{ errors.password }}</div>{% endif %}
+          </div>
+
+          <div class="au-field{{ ' has-error' if errors.confirm else '' }}">
+            <label for="confirm">Confirm password</label>
+            <div class="au-input">
+              <i class="bi bi-lock-fill"></i>
+              <input id="confirm" name="confirm" type="password" placeholder="Repeat the password" autocomplete="new-password" {{ '' if target else 'required' }}>
+              <button class="au-eye" type="button" data-toggle="password" aria-label="Show password"><i class="bi bi-eye"></i></button>
+            </div>
+            {% if errors.confirm %}<div class="au-error">{{ errors.confirm }}</div>{% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fm-footer">
+      <a class="ov-btn" href="/users">Cancel</a>
+      <button class="ov-btn is-primary" type="submit"><i class="bi {{ 'bi-check2' if target else 'bi-person-plus' }}"></i> {{ 'Save changes' if target else 'Create user' }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -26,6 +26,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     stop.set()
 
 
+from app.web.auth import install
 app = FastAPI(title="QAHives", version="0.1.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(web_router)
@@ -33,6 +34,7 @@ app.include_router(projects.router)
 app.include_router(testcases.router)
 app.include_router(runs.router)
 app.include_router(settings.router)
+install(app)
 
 
 @app.get("/health", tags=["system"])

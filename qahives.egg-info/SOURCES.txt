@@ -1,0 +1,7 @@
+README.md
+pyproject.toml
+qahives.egg-info/PKG-INFO
+qahives.egg-info/SOURCES.txt
+qahives.egg-info/dependency_links.txt
+qahives.egg-info/requires.txt
+qahives.egg-info/top_level.txt

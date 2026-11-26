@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% block title %}Users · Mastermind{% endblock %}
+
+{% block head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/css/dashboard.css">
+<link rel="stylesheet" href="/static/css/auth.css">
+<script src="/static/js/auth.js" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="ov-page">
+  <header class="ov-head">
+    <div class="ov-head-text">
+      <h1 class="ov-title">Users</h1>
+      <p class="ov-sub">Manage who can sign in and what they can do.</p>
+    </div>
+    <div class="ov-tools">
+      <a class="ov-btn" href="/"><i class="bi bi-grid"></i> Dashboard</a>
+      <a class="ov-btn is-primary" href="/users/new"><i class="bi bi-person-plus"></i> Add user</a>
+    </div>
+  </header>
+
+  {% if notice %}
+  <div class="au-alert is-success us-notice" role="status" data-dismiss><i class="bi bi-check-circle"></i><span>{{ notice }}</span></div>
+  {% endif %}
+  {% if error %}
+  <div class="au-alert is-error us-notice" role="alert"><i class="bi bi-exclamation-octagon"></i><span>{{ error }}</span></div>
+  {% endif %}
+
+  <section class="ov-band">
+    <div class="ov-cell">
+      <div class="ov-cell-top">
+        <div class="ov-cell-label">Total users</div>
+        <span class="ov-cell-icon"><i class="bi bi-people"></i></span>
+      </div>
+      <div class="ov-cell-value">{{ stats.total }}</div>
+      <div class="ov-cell-note">All accounts</div>
+    </div>
+
+    <div class="ov-cell is-good">
+      <div class="ov-cell-top">
+        <div class="ov-cell-label">Active</div>
+        <span class="ov-cell-icon"><i class="bi bi-person-check"></i></span>
+      </div>
+      <div class="ov-cell-value">{{ stats.active }}</div>
+      <div class="ov-cell-note">Can sign in</div>
+    </div>
+
+    <div class="ov-cell">
+      <div class="ov-cell-top">
+        <div class="ov-cell-label">Administrators</div>
+        <span class="ov-cell-icon"><i class="bi bi-shield-lock"></i></span>
+      </div>
+      <div class="ov-cell-value">{{ stats.admins }}</div>
+      <div class="ov-cell-note">Full access</div>
+    </div>
+
+    <div class="ov-cell {{ 'is-warn' if stats.inactive else '' }}">
+      <div class="ov-cell-top">
+        <div class="ov-cell-label">Inactive</div>
+        <span class="ov-cell-icon"><i class="bi bi-person-slash"></i></span>
+      </div>
+      <div class="ov-cell-value">{{ stats.inactive }}</div>
+      <div class="ov-cell-note">Sign-in disabled</div>
+    </div>
+  </section>
+
+  <section class="ov-panel">
+    <div class="ov-panel-head">
+      <h2 class="ov-panel-title">All users</h2>
+      <form class="us-filter" method="get" action="/users">
+        <div class="au-input">
+          <i class="bi bi-search"></i>
+          <input type="search" name="q" value="{{ q }}" placeholder="Search name, username or email" aria-label="Search users">
+        </div>
+        <select class="us-select" name="role" aria-label="Filter by role" onchange="this.form.submit()">
+          <option value="">All roles</option>
+          <option value="admin" {{ 'selected' if role == 'admin' else '' }}>Admins</option>
+          <option value="user" {{ 'selected' if role == 'user' else '' }}>Users</option>
+        </select>
+        <button class="ov-btn is-small" type="submit">Search</button>
+        {% if q or role %}<a class="ov-btn is-small" href="/users">Clear</a>{% endif %}
+      </form>
+    </div>
+
+    {% if users %}
+    <div class="ov-scroll">
+      <table class="ov-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Last sign-in</th>
+            <th>Created</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in users %}
+          <tr>
+            <td data-label="User">
+              <div class="us-person">
+                <span class="us-avatar t{{ u.tone }}">{{ u.initials }}</span>
+                <div class="ov-name">
+                  <a href="/users/{{ u.id }}/edit"><strong>{{ u.full_name }}{% if u.is_self %}<span class="us-you">You</span>{% endif %}</strong></a>
+                  <small>{{ u.email }} · <span class="ov-mono">{{ u.username }}</span></small>
+                </div>
+              </div>
+            </td>
+            <td data-label="Role">
+              <span class="us-role {{ 'is-admin' if u.role == 'admin' else '' }}"><i class="bi {{ 'bi-shield-lock' if u.role == 'admin' else 'bi-person' }}"></i>{{ u.role }}</span>
+            </td>
+            <td data-label="Status">
+              {% if u.locked %}
+              <span class="ov-status is-cancelled">Locked</span>
+              {% elif u.is_active %}
+              <span class="ov-status is-passed">Active</span>
+              {% else %}
+              <span class="ov-status">Inactive</span>
+              {% endif %}
+            </td>
+            <td data-label="Last sign-in" class="ov-muted">{{ u.last_login }}</td>
+            <td data-label="Created" class="ov-muted">{{ u.created }}</td>
+            <td class="is-end">
+              <div class="us-actions">
+                <a class="ov-btn is-small" href="/users/{{ u.id }}/edit"><i class="bi bi-pencil"></i> Edit</a>
+                {% if not u.is_self %}
+                <form method="post" action="/users/{{ u.id }}/toggle">
+                  <button class="ov-btn is-small" type="submit"><i class="bi {{ 'bi-pause-circle' if u.is_active else 'bi-play-circle' }}"></i> {{ 'Deactivate' if u.is_active else 'Activate' }}</button>
+                </form>
+                <form method="post" action="/users/{{ u.id }}/delete" data-confirm="Delete {{ u.full_name }}? This cannot be undone.">
+                  <button class="ov-btn is-small us-danger" type="submit" aria-label="Delete {{ u.full_name }}" title="Delete"><i class="bi bi-trash3"></i></button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="ov-empty">
+      <span class="ov-empty-icon"><i class="bi bi-person-x"></i></span>
+      <p>{% if q or role %}No users match your search.{% else %}No users yet. Add your first teammate.{% endif %}</p>
+      {% if q or role %}
+      <a class="ov-btn" href="/users">Clear filters</a>
+      {% else %}
+      <a class="ov-btn is-primary" href="/users/new"><i class="bi bi-person-plus"></i> Add user</a>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,12 +1,8 @@
-# Project structure: mastermind
+# Project structure: QAHives
 
-Generated 2026-11-26 16:02 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-11-26 16:49 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
-Summary: 74 files, 51 python files (10676 lines), 11 html, 5 css, 1 js.
-
-## Dependencies
-
-`alembic`, `cryptography`, `fastapi`, `jinja2`, `openpyxl`, `pydantic-settings`, `pymysql`, `python-docx`, `python-multipart`, `reportlab`, `sqlalchemy`, `uvicorn`
+Summary: 75 files, 51 python files (10708 lines), 11 html, 5 css, 1 js.
 
 ## Entry points
 
@@ -24,7 +20,7 @@ Summary: 74 files, 51 python files (10676 lines), 11 html, 5 css, 1 js.
 ## Directory tree
 
 ```text
-mastermind/
+QAHives/
 ├── alembic/
 │   ├── versions/
 │   │   └── a1f4c9d2b7e0_add_run_remark.py  — functions: has_column, upgrade, downgrade
@@ -67,13 +63,13 @@ mastermind/
 │   ├── web/
 │   │   ├── static/
 │   │   │   ├── css/
-│   │   │   │   ├── dashboard.css  — 271 lines
+│   │   │   │   ├── dashboard.css  — 451 lines
 │   │   │   │   ├── main.css  — 483 lines
 │   │   │   │   ├── run_detail.css  — 363 lines
 │   │   │   │   ├── run_live.css  — 466 lines
 │   │   │   │   └── ui.css  — 183 lines
 │   │   │   └── js/
-│   │   │       └── ui.js  — 156 lines
+│   │   │       └── ui.js  — 172 lines
 │   │   ├── templates/
 │   │   │   ├── base.html  — standalone page; blocks: title, head, content, scripts
 │   │   │   ├── dashboard.html  — extends base.html; blocks: title, head, content
@@ -89,7 +85,7 @@ mastermind/
 │   │   ├── __init__.py
 │   │   ├── projects.py  — functions: get_project_or_404, back, visible_config, pointer_states, testcases_groups, validate +8
 │   │   ├── routes.py  — functions: ago, duration, host_of, percent, pass_tone, run_row +2
-│   │   ├── runs.py  — functions: get_run_or_404, finished_report, notify, page_url, result_rows, start_run +9
+│   │   ├── runs.py  — functions: get_run_or_404, finished_report, notify, wants_json, page_url, result_rows +10
 │   │   ├── settings.py  — functions: settings_page, save_settings
 │   │   ├── templating.py
 │   │   └── testcases.py  — functions: get_case_or_404, back, validate, validate_new, delete_blocker, render_list +8
@@ -117,9 +113,10 @@ mastermind/
 │   └── conftest.py  — classes: Credentials; functions: pytest_addoption, pytest_configure, pytest_collection_modifyitems, project, credential…
 ├── .gitignore
 ├── alembic.ini  — 149 lines
-├── CLAUDE.md  — 34 lines
+├── CLAUDE.md  — 35 lines
 ├── generate_structure.py  — classes: Project; functions: keep_dir, keep_file, iter_files, read, trim, call_name +5
-└── pyproject.toml  — 36 lines
+├── pyproject.toml  — 36 lines
+└── README.md  — 101 lines
 ```
 
 ## HTTP routes

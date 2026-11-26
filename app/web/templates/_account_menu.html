@@ -1,0 +1,28 @@
+{% if request and request.state.user %}
+{% set u = request.state.user %}
+<link rel="stylesheet" href="/static/css/auth.css">
+<div class="am" data-am>
+  <button class="am-btn" type="button" aria-haspopup="true" aria-expanded="false" data-am-toggle>
+    <span class="am-avatar">{{ u.initials }}</span>
+    <span class="am-name">{{ u.full_name or u.username }}</span>
+    <i class="bi bi-chevron-down am-caret"></i>
+  </button>
+  <div class="am-menu" role="menu" data-am-menu hidden>
+    <div class="am-who">
+      <span class="am-avatar">{{ u.initials }}</span>
+      <div>
+        <strong>{{ u.full_name or u.username }}</strong>
+        <small>{{ u.email }}</small>
+        <span class="am-role">{{ u.role }}</span>
+      </div>
+    </div>
+    {% if u.is_admin %}
+    <a class="am-item" role="menuitem" href="/users"><i class="bi bi-people"></i> Users</a>
+    {% endif %}
+    <form method="post" action="/logout">
+      <button class="am-item is-danger" role="menuitem" type="submit"><i class="bi bi-box-arrow-right"></i> Sign out</button>
+    </form>
+  </div>
+</div>
+<script src="/static/js/auth.js" defer></script>
+{% endif %}
