@@ -1,12 +1,12 @@
 # Project structure: QAHives
 
-Generated 2026-11-26 18:09 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-11-26 18:25 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
-Summary: 93 files, 61 python files (11877 lines), 17 html, 6 css, 2 js.
+Summary: 93 files, 61 python files (12122 lines), 17 html, 6 css, 2 js.
 
 ## Dependencies
 
-`alembic`, `cryptography`, `fastapi`, `httpx`, `jinja2`, `openpyxl`, `pydantic-settings`, `pymysql`, `python-docx`, `python-multipart`, `reportlab`, `sqlalchemy`, `uvicorn`
+`alembic`, `cryptography`, `fastapi`, `httpx`, `jinja2`, `openpyxl`, `pydantic-settings`, `pymysql`, `python-docx`, `python-dotenv`, `python-multipart`, `reportlab`, `sqlalchemy`, `uvicorn`
 
 ## Entry points
 
@@ -58,7 +58,7 @@ QAHives/
 │   │   └── site.py  — classes: MailConfig, CaptchaConfig, CaptchaKeys, PaymentConfig, TestUserConfig, LoginEnv +1; functions: config_template
 │   ├── services/
 │   │   ├── __init__.py
-│   │   ├── activity.py  — functions: who, client_ip, dump, record, href, row +4
+│   │   ├── activity.py  — functions: who, client_ip, clip, dump, changes, record +6
 │   │   ├── auth.py  — classes: Identity; functions: dotenv_data, env_value, now, initials_of, identity, clean +12
 │   │   ├── discover.py  — Auto-discover page paths, form selectors, captcha and the shop flow of a site and store them in the DB.
 │   │   ├── discover_flow.py  — Walk a site's shop flow and report its route chain: product, cart, checkout, payment.
@@ -70,7 +70,7 @@ QAHives/
 │   │   ├── settings.py  — functions: load, grouped, save, common_env, smtp_config
 │   │   ├── site_config.py  — classes: SiteInvalidError; functions: format_errors, ensure_register, selected_statement, get_selected, get_pointers, s…
 │   │   ├── site_sync.py  — functions: now, mail_ready, live_captcha_forms, unavailable, blocker, user_edit_locks +7
-│   │   └── worker.py  — functions: run_dir, kill_tree, request_stop, was_cancelled, forget, read_jsonl +11
+│   │   └── worker.py  — functions: run_dir, kill_tree, request_stop, was_cancelled, forget, read_jsonl +12
 │   ├── web/
 │   │   ├── static/
 │   │   │   ├── css/
@@ -137,7 +137,7 @@ QAHives/
 ├── alembic.ini  — 149 lines
 ├── CLAUDE.md  — 35 lines
 ├── generate_structure.py  — classes: Project; functions: keep_dir, keep_file, iter_files, read, trim, call_name +5
-├── pyproject.toml  — 37 lines
+├── pyproject.toml  — 38 lines
 └── README.md  — 101 lines
 ```
 
@@ -352,11 +352,11 @@ QAHives/
 - `app/services/worker.py` → `app.core.db`, `app.models`, `app.services`, `app.services.runner`, `app.services.site_config`
 - `app/web/activity.py` → `app.core.db`, `app.models.test_case`, `app.models.user`, `app.services`, `app.web.templating`
 - `app/web/auth.py` → `app.core.db`, `app.core.security`, `app.models.user`, `app.services`, `app.web.activity`, `app.web.templating`, `app.web.users`
-- `app/web/projects.py` → `app.core.db`, `app.models`, `app.schemas.site`, `app.services.site_config`, `app.services.site_sync`, `app.services.worker`, `app.web.templating`
+- `app/web/projects.py` → `app.core.db`, `app.models`, `app.schemas.site`, `app.services`, `app.services.site_config`, `app.services.site_sync`, `app.services.worker`, `app.web.templating`
 - `app/web/routes.py` → `app.core.db`, `app.models`, `app.services`, `app.web.templating`
 - `app/web/runs.py` → `app.core.db`, `app.models`, `app.services`, `app.services.report`, `app.services.site_config`, `app.services.worker`, `app.web.templating`
 - `app/web/settings.py` → `app.core.db`, `app.services`, `app.web.templating`
-- `app/web/testcases.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.web.templating`
+- `app/web/testcases.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.services`, `app.web.templating`
 - `app/web/users.py` → `app.core.db`, `app.models.user`, `app.services`, `app.web.templating`
 - `tests/suite/auth/test_register.py` → `tests.helpers.mailbox`
 - `tests/suite/contact/test_contact_form.py` → `tests.helpers.mailbox`
