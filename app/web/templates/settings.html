@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Settings · Mastermind{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Settings</h1>
+    <p class="page-sub">Common values applied to every site. A project's own values override these.</p>
+  </div>
+</div>
+
+<form method="post" action="/settings">
+  <div class="card form-card settings-card">
+    <div class="card-body">
+      {% for group in groups %}
+      <section class="form-section">
+        <div class="section-title"><i class="bi bi-sliders"></i> {{ group.title }}</div>
+        {% for f in group.fields %}
+        <div class="settings-row">
+          <label class="form-label" for="{{ f.key }}">{{ f.label }}</label>
+          {% if f.type == "password" %}
+          <input class="form-control" id="{{ f.key }}" type="password" name="{{ f.key }}" value="" autocomplete="new-password" placeholder="{{ 'Saved, leave blank to keep' if f.value else 'Not set' }}">
+          {% elif f.type == "select" %}
+          {% set current = f.value or f.default %}
+          <select class="form-select" id="{{ f.key }}" name="{{ f.key }}">
+            {% for option in f.options %}
+            <option value="{{ option }}" {% if option == current %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input class="form-control" id="{{ f.key }}" type="{{ f.type }}" name="{{ f.key }}" value="{{ f.value }}" placeholder="{{ f.placeholder or '' }}">
+          {% endif %}
+        </div>
+        {% endfor %}
+      </section>
+      {% endfor %}
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Save settings</button>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}

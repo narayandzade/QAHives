@@ -1,0 +1,183 @@
+.ui-toasts {
+  position: fixed;
+  top: 72px;
+  right: 20px;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.ui-toast {
+  --tone: var(--app-brand);
+  --tone-soft: rgba(36, 71, 199, 0.1);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 12px 17px 14px;
+  overflow: hidden;
+  background: var(--app-panel);
+  border: 1px solid var(--app-line);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(22, 26, 32, 0.14), 0 2px 6px rgba(22, 26, 32, 0.06);
+  pointer-events: auto;
+  animation: ui-toast-in 0.28s cubic-bezier(0.21, 1.02, 0.73, 1) both;
+}
+.ui-toast-success { --tone: #12805c; --tone-soft: rgba(18, 128, 92, 0.1); }
+.ui-toast-error { --tone: #c8372d; --tone-soft: rgba(200, 55, 45, 0.1); }
+.ui-toast-warning { --tone: #b45309; --tone-soft: rgba(180, 83, 9, 0.12); }
+.ui-toast-info { --tone: #2447c7; --tone-soft: rgba(36, 71, 199, 0.1); }
+
+.ui-toast-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--tone-soft);
+  color: var(--tone);
+  font-size: 1rem;
+}
+
+.ui-toast-body { flex: 1; min-width: 0; padding-top: 1px; }
+.ui-toast-title { margin: 0; font-size: 0.9rem; font-weight: 600; line-height: 1.35; color: var(--app-ink); }
+.ui-toast-message { margin: 2px 0 0; font-size: 0.84rem; line-height: 1.45; color: var(--app-ink-2); overflow-wrap: anywhere; }
+
+.ui-toast-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 0.85rem;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.ui-toast-close:hover { background: var(--app-bg); color: var(--app-ink); }
+
+.ui-toast-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--tone);
+  opacity: 0.85;
+  transform-origin: left;
+  animation: ui-toast-progress linear forwards;
+}
+.ui-toast:hover .ui-toast-bar { animation-play-state: paused; }
+
+.ui-toast.is-leaving { animation: ui-toast-out 0.2s ease forwards; }
+
+@keyframes ui-toast-in {
+  from { opacity: 0; transform: translateX(24px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-toast-out {
+  to { opacity: 0; transform: translateX(24px) scale(0.96); }
+}
+@keyframes ui-toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+body .swal2-container.swal2-backdrop-show {
+  background: rgba(22, 26, 32, 0.5);
+  backdrop-filter: blur(3px);
+}
+
+.swal2-container .swal2-popup.ui-swal-popup {
+  width: 26rem;
+  max-width: calc(100vw - 32px);
+  padding: 28px 28px 22px;
+  border: 1px solid var(--app-line);
+  border-radius: 14px;
+  background: var(--app-panel);
+  box-shadow: 0 24px 60px rgba(22, 26, 32, 0.28);
+  font-family: var(--bs-body-font-family);
+}
+
+.swal2-popup .swal2-icon.ui-swal-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 16px;
+  border: 0;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+}
+.swal2-popup .swal2-icon.ui-swal-icon .swal2-icon-content { font-size: 1.6rem; line-height: 1; }
+.swal2-popup .swal2-icon.ui-swal-icon-danger { background: rgba(200, 55, 45, 0.1); color: #c8372d; }
+.swal2-popup .swal2-icon.ui-swal-icon-warning { background: rgba(180, 83, 9, 0.12); color: #b45309; }
+.swal2-popup .swal2-icon.ui-swal-icon-primary { background: rgba(36, 71, 199, 0.1); color: #2447c7; }
+
+.swal2-popup .ui-swal-title {
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--app-ink);
+}
+.swal2-popup .ui-swal-text {
+  margin: 0;
+  padding: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--app-ink-2);
+}
+
+.swal2-popup .ui-swal-actions { width: 100%; margin: 24px 0 0; gap: 10px; }
+
+.swal2-popup .ui-swal-btn {
+  flex: 1;
+  height: 40px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.swal2-popup .ui-swal-cancel { background: var(--app-panel); border-color: var(--app-line); color: var(--app-ink-2); }
+.swal2-popup .ui-swal-cancel:hover { background: var(--app-soft); border-color: #c9cfd7; color: var(--app-ink); }
+.swal2-popup .ui-swal-cancel:focus-visible { outline: 0; box-shadow: 0 0 0 3px rgba(36, 71, 199, 0.16); }
+
+.swal2-popup .ui-swal-confirm { color: #fff; }
+.swal2-popup .ui-swal-confirm-danger { background: #c8372d; border-color: #c8372d; }
+.swal2-popup .ui-swal-confirm-danger:hover { background: #a92d24; border-color: #a92d24; }
+.swal2-popup .ui-swal-confirm-danger:focus-visible { outline: 0; box-shadow: 0 0 0 3px rgba(200, 55, 45, 0.25); }
+.swal2-popup .ui-swal-confirm-warning { background: #b45309; border-color: #b45309; }
+.swal2-popup .ui-swal-confirm-warning:hover { background: #92400e; border-color: #92400e; }
+.swal2-popup .ui-swal-confirm-warning:focus-visible { outline: 0; box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.25); }
+.swal2-popup .ui-swal-confirm-primary { background: #161a20; border-color: #161a20; }
+.swal2-popup .ui-swal-confirm-primary:hover { background: #2a303a; border-color: #2a303a; }
+.swal2-popup .ui-swal-confirm-primary:focus-visible { outline: 0; box-shadow: 0 0 0 3px rgba(22, 26, 32, 0.25); }
+
+.ui-pop-in { animation: ui-pop-in 0.22s cubic-bezier(0.21, 1.02, 0.73, 1) both; }
+.ui-pop-out { animation: ui-pop-out 0.16s ease forwards; }
+
+@keyframes ui-pop-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-pop-out {
+  to { opacity: 0; transform: translateY(6px) scale(0.96); }
+}
+
+@media (max-width: 575.98px) {
+  .ui-toasts { top: 68px; right: 16px; left: 16px; width: auto; }
+  .swal2-container .swal2-popup.ui-swal-popup { padding: 24px 20px 20px; }
+}

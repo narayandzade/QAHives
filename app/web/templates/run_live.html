@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Run #{{ run.id }} live view</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/static/css/run_live.css" rel="stylesheet">
+</head>
+<body data-run-id="{{ run.id }}" data-status="{{ run.status }}">
+  <div class="live-shell">
+    <header class="live-top">
+      <div class="d-flex align-items-center gap-3 min-w-0">
+        <span id="dot" class="live-dot"></span>
+        <div class="min-w-0">
+          <div class="live-title">Run #{{ run.id }}</div>
+          <div id="current" class="live-current text-truncate">Waiting for the worker</div>
+        </div>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <span class="live-chip"><i class="bi bi-stopwatch"></i><span id="elapsed">0s</span></span>
+        <span id="status" class="live-status status-{{ run.status }}">{{ run.status }}</span>
+      </div>
+    </header>
+
+    <main class="live-main">
+      <section class="live-stage-col">
+        <div class="browser-window">
+          <div class="browser-bar">
+            <span class="browser-dots"><i></i><i></i><i></i></span>
+            <span id="url-bar" class="browser-url">
+              <i id="url-lock" class="bi bi-globe2"></i>
+              <span id="url-host" class="url-host"></span>
+              <span id="url-path" class="url-path is-idle">Waiting for the browser</span>
+            </span>
+            <span id="frame-state" class="browser-tag">idle</span>
+          </div>
+          <div class="browser-stage">
+            <img id="frame" alt="Live browser view">
+            <div id="note" class="stage-note">
+              <div class="spinner-border spinner-border-sm" role="status"></div>
+              <span id="note-text">Waiting for the worker to pick up this run…</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="live-side">
+        <div class="side-block">
+          <div class="d-flex justify-content-between align-items-end mb-2">
+            <span class="side-label">Progress</span>
+            <span id="progress-text" class="progress-text">0 / 0</span>
+          </div>
+          <div class="progress live-progress" role="progressbar" aria-label="Run progress">
+            <div id="progress-bar" class="progress-bar" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="side-block">
+          <div class="stat-grid">
+            <div class="stat stat-total"><span id="s-total">0</span><small>Total</small></div>
+            <div class="stat stat-pass"><span id="s-pass">0</span><small>Passed</small></div>
+            <div class="stat stat-fail"><span id="s-fail">0</span><small>Failed</small></div>
+            <div class="stat stat-skip"><span id="s-skip">0</span><small>Skipped</small></div>
+          </div>
+          <div id="meta" class="meta-row d-none"></div>
+        </div>
+
+        <div class="side-block side-grow">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="side-label">Results</span>
+            <span id="result-count" class="side-count">0</span>
+          </div>
+          <div id="results" class="result-list">
+            <div class="empty-state"><i class="bi bi-hourglass-split"></i><span>Waiting for results…</span></div>
+          </div>
+        </div>
+
+        <div id="log-block" class="side-block d-none">
+          <details class="log-details">
+            <summary><i class="bi bi-terminal"></i> Pytest log</summary>
+            <pre id="log" class="log-pre"></pre>
+          </details>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var runId = document.body.dataset.runId;
+      var frame = document.getElementById("frame");
+      var note = document.getElementById("note");
+      var noteText = document.getElementById("note-text");
+      var frameState = document.getElementById("frame-state");
+      var dot = document.getElementById("dot");
+      var statusEl = document.getElementById("status");
+      var currentEl = document.getElementById("current");
+      var elapsedEl = document.getElementById("elapsed");
+      var progressText = document.getElementById("progress-text");
+      var progressBar = document.getElementById("progress-bar");
+      var resultsEl = document.getElementById("results");
+      var resultCount = document.getElementById("result-count");
+      var metaEl = document.getElementById("meta");
+      var logBlock = document.getElementById("log-block");
+      var logEl = document.getElementById("log");
+      var urlBar = document.getElementById("url-bar");
+      var urlLock = document.getElementById("url-lock");
+      var urlHost = document.getElementById("url-host");
+      var urlPath = document.getElementById("url-path");
+      var finished = ["passed", "failed", "error", "cancelled"];
+      var outcomeIcon = { passed: "bi-check-circle-fill", failed: "bi-x-circle-fill", error: "bi-exclamation-triangle-fill", skipped: "bi-dash-circle-fill", flaky: "bi-arrow-repeat" };
+      var done = false;
+      var busy = false;
+      var shown = false;
+      var timer = null;
+      var last = null;
+      var signature = "";
+      var openCodes = {};
+      var seen = {};
+      var currentUrl = "";
+
+      function make(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) { node.className = className; }
+        if (text !== undefined && text !== null) { node.textContent = text; }
+        return node;
+      }
+
+      function duration(seconds) {
+        seconds = Math.max(0, Math.round(seconds));
+        var m = Math.floor(seconds / 60);
+        var s = seconds % 60;
+        return m ? m + "m " + (s < 10 ? "0" : "") + s + "s" : s + "s";
+      }
+
+      function tickElapsed() {
+        if (!last || !last.started_at) { elapsedEl.textContent = "0s"; return; }
+        var start = new Date(last.started_at).getTime();
+        var end = last.finished_at ? new Date(last.finished_at).getTime() : Date.now();
+        elapsedEl.textContent = duration((end - start) / 1000);
+      }
+
+      function showUrl(raw) {
+        if (!raw || raw === currentUrl) { return; }
+        currentUrl = raw;
+        var origin = "";
+        var path = raw;
+        var secure = false;
+        try {
+          var parsed = new URL(raw);
+          origin = parsed.origin;
+          path = (parsed.pathname || "/") + parsed.search + parsed.hash;
+          secure = parsed.protocol === "https:";
+        } catch (error) {
+          origin = "";
+          path = raw;
+        }
+        urlHost.textContent = origin;
+        urlPath.textContent = path;
+        urlPath.classList.remove("is-idle");
+        urlLock.className = "bi " + (secure ? "bi-lock-fill" : "bi-unlock-fill");
+        urlBar.title = raw;
+      }
+
+      function idleUrl(text) {
+        if (currentUrl) { return; }
+        urlHost.textContent = "";
+        urlPath.textContent = text;
+        urlPath.classList.add("is-idle");
+        urlLock.className = "bi bi-globe2";
+        urlBar.removeAttribute("title");
+      }
+
+      function refreshFrame() {
+        if (busy) { return; }
+        busy = true;
+        var next = new Image();
+        next.onload = function () {
+          frame.src = next.src;
+          frame.style.display = "block";
+          note.style.display = "none";
+          frameState.textContent = done ? "final frame" : "live";
+          frameState.className = "browser-tag " + (done ? "" : "is-live");
+          shown = true;
+          busy = false;
+        };
+        next.onerror = function () { busy = false; };
+        next.src = "/runs/" + runId + "/frame?t=" + Date.now();
+      }
+
+      function renderResults(results) {
+        var next = JSON.stringify(results);
+        if (next === signature) { return; }
+        signature = next;
+        resultsEl.replaceChildren();
+        if (!results.length) {
+          var empty = make("div", "empty-state");
+          empty.appendChild(make("i", "bi bi-hourglass-split"));
+          empty.appendChild(make("span", null, "Waiting for results…"));
+          resultsEl.appendChild(empty);
+          return;
+        }
+        results.forEach(function (item, index) {
+          var key = item.code + ":" + index;
+          var card = make("details", "result outcome-" + item.outcome);
+          if (openCodes[key]) { card.open = true; }
+          if (!seen[key]) {
+            seen[key] = true;
+            card.classList.add("result-enter");
+            card.style.animationDelay = Math.min(index, 12) * 30 + "ms";
+          }
+          card.addEventListener("toggle", function () { openCodes[key] = card.open; });
+
+          var head = make("summary", "result-head");
+          head.appendChild(make("i", "bi " + (outcomeIcon[item.outcome] || "bi-circle") + " result-icon"));
+          var body = make("div", "result-body");
+          var line = make("div", "result-line");
+          line.appendChild(make("code", "result-code", item.code));
+          if (item.priority) { line.appendChild(make("span", "prio prio-" + item.priority, item.priority)); }
+          body.appendChild(line);
+          body.appendChild(make("div", "result-title", item.title || ""));
+          head.appendChild(body);
+          var right = make("div", "result-right");
+          right.appendChild(make("span", "outcome-pill", item.outcome));
+          right.appendChild(make("span", "result-time", (item.duration_ms / 1000).toFixed(1) + "s"));
+          head.appendChild(right);
+          card.appendChild(head);
+
+          var detail = make("div", "result-detail");
+          var info = make("div", "result-info");
+          info.appendChild(make("span", "live-chip", item.browser || "chromium"));
+          detail.appendChild(info);
+          if (item.error) {
+            detail.appendChild(make("pre", "error-pre", item.error));
+          } else {
+            detail.appendChild(make("div", "no-error", "No error output."));
+          }
+          card.appendChild(detail);
+          resultsEl.appendChild(card);
+        });
+      }
+
+      function render(state) {
+        last = state;
+        document.body.dataset.status = state.status;
+        statusEl.textContent = state.status;
+        statusEl.className = "live-status status-" + state.status;
+        dot.className = "live-dot dot-" + state.status;
+
+        var results = state.results || [];
+        var summary = state.summary || {};
+        var count = function (names) {
+          return results.filter(function (r) { return names.indexOf(r.outcome) !== -1; }).length;
+        };
+        var total = summary.total || results.length;
+        var doneCount = results.length;
+
+        document.getElementById("s-total").textContent = total;
+        document.getElementById("s-pass").textContent = count(["passed", "flaky"]);
+        document.getElementById("s-fail").textContent = count(["failed", "error"]);
+        document.getElementById("s-skip").textContent = count(["skipped"]);
+        resultCount.textContent = doneCount;
+        progressText.textContent = doneCount + " / " + total;
+
+        var percent = total ? Math.min(100, Math.round((doneCount / total) * 100)) : 0;
+        if (finished.indexOf(state.status) !== -1 && state.status !== "error") { percent = 100; }
+        progressBar.style.width = percent + "%";
+        progressBar.className = "progress-bar" + (state.status === "running" ? " progress-bar-striped progress-bar-animated" : "") + " bar-" + state.status;
+
+        if (state.current) {
+          currentEl.textContent = state.current.code + " · " + state.current.title;
+        } else if (state.status === "queued") {
+          currentEl.textContent = "Queued, waiting for the worker";
+        } else if (state.status === "running") {
+          currentEl.textContent = "Preparing the next test";
+        } else {
+          currentEl.textContent = "Run " + state.status;
+        }
+
+        var pageUrl = state.page_url || state.url || state.current_url || "";
+        if (pageUrl) {
+          showUrl(pageUrl);
+        } else if (state.status === "queued") {
+          idleUrl("Waiting for the worker");
+        } else if (state.status === "running") {
+          idleUrl("Opening the browser");
+        } else {
+          idleUrl("No page was opened");
+        }
+
+        if (finished.indexOf(state.status) !== -1 && state.summary) {
+          metaEl.replaceChildren();
+          [["P0 failed", summary.p0_failed], ["Exit code", summary.exit_code], ["Errors", summary.error]].forEach(function (pair) {
+            if (pair[1] === undefined || pair[1] === null) { return; }
+            var chip = make("span", "meta-chip");
+            chip.appendChild(make("small", null, pair[0]));
+            chip.appendChild(make("strong", null, String(pair[1])));
+            metaEl.appendChild(chip);
+          });
+          metaEl.classList.toggle("d-none", !metaEl.children.length);
+        } else {
+          metaEl.classList.add("d-none");
+        }
+
+        renderResults(results);
+
+        if (state.log && (state.status === "error" || state.status === "failed")) {
+          logEl.textContent = state.log;
+          logBlock.classList.remove("d-none");
+        }
+
+        if (!shown) {
+          if (state.status === "queued") { noteText.textContent = "Waiting for the worker to pick up this run…"; }
+          else if (state.status === "running") { noteText.textContent = "Starting the browser…"; }
+          else {
+            noteText.textContent = "This run finished without a live frame. See the results.";
+            note.querySelector(".spinner-border").style.display = "none";
+          }
+        }
+        tickElapsed();
+      }
+
+      function poll() {
+        fetch("/runs/" + runId + "/state", { cache: "no-store" })
+          .then(function (response) { return response.json(); })
+          .then(function (state) {
+            render(state);
+            if (finished.indexOf(state.status) !== -1) {
+              done = true;
+              refreshFrame();
+              clearInterval(timer);
+            } else {
+              setTimeout(poll, 1000);
+            }
+          })
+          .catch(function () { setTimeout(poll, 2000); });
+      }
+
+      timer = setInterval(function () { if (!done) { refreshFrame(); } }, 400);
+      setInterval(tickElapsed, 1000);
+      poll();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,311 @@
+# Project structure: mastermind
+
+Generated 2026-11-26 16:02 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+
+Summary: 74 files, 51 python files (10676 lines), 11 html, 5 css, 1 js.
+
+## Dependencies
+
+`alembic`, `cryptography`, `fastapi`, `jinja2`, `openpyxl`, `pydantic-settings`, `pymysql`, `python-docx`, `python-multipart`, `reportlab`, `sqlalchemy`, `uvicorn`
+
+## Entry points
+
+| File | Command |
+|---|---|
+| `app/main.py` | `uvicorn app.main:app --reload` |
+| `app/schemas/pointers.py` | `python -m app.schemas.pointers` |
+| `app/services/discover.py` | `python -m app.services.discover` |
+| `app/services/provision.py` | `python -m app.services.provision` |
+| `app/services/runner.py` | `python -m app.services.runner` |
+| `app/services/site_config.py` | `python -m app.services.site_config` |
+| `app/services/worker.py` | `python -m app.services.worker` |
+| `generate_structure.py` | `python -m generate_structure` |
+
+## Directory tree
+
+```text
+mastermind/
+├── alembic/
+│   ├── versions/
+│   │   └── a1f4c9d2b7e0_add_run_remark.py  — functions: has_column, upgrade, downgrade
+│   ├── env.py  — functions: run_migrations_offline, run_migrations_online
+│   ├── README
+│   └── script.py.mako  — 28 lines
+├── app/
+│   ├── api/
+│   │   └── __init__.py
+│   ├── core/
+│   │   ├── __init__.py
+│   │   ├── config.py  — classes: Settings; functions: get_settings
+│   │   ├── credentials.py  — functions: get_login
+│   │   ├── db.py  — classes: Base; functions: get_db
+│   │   └── seed.py  — functions: seed_test_cases
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── project.py  — classes: Project
+│   │   ├── project_test.py  — classes: ProjectTest
+│   │   ├── run.py  — classes: Run, RunResult
+│   │   ├── setting.py  — classes: Setting
+│   │   └── test_case.py  — classes: TestCase
+│   ├── schemas/
+│   │   ├── __init__.py
+│   │   ├── pointers.py  — classes: Case, Snapshot, _SetView, _MapView; functions: is_pointer, group_of, snapshot, cases, case, feature_for +3
+│   │   └── site.py  — classes: MailConfig, CaptchaConfig, CaptchaKeys, PaymentConfig, TestUserConfig, LoginEnv +1; functions: config_template
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── discover.py  — Auto-discover page paths, form selectors, captcha and the shop flow of a site and store them in the DB.
+│   │   ├── discover_flow.py  — Walk a site's shop flow and report its route chain: product, cart, checkout, payment.
+│   │   ├── export.py  — functions: clip, status_hex, summary_pairs, result_cells, group_cells, finding_cells +7
+│   │   ├── mailer.py  — classes: MailError; functions: parse_recipients, subject_line, clip, error_summary, codes_label, text_body +5
+│   │   ├── provision.py  — functions: detect_captcha, compute_features, runnable_codes, provision, main
+│   │   ├── report.py  — classes: ReportRow, GroupSummary, Finding, Report; functions: stamp, format_seconds, run_duration, actual_result, issue…
+│   │   ├── runner.py  — functions: credentials_env, pytest_command, main
+│   │   ├── settings.py  — functions: load, grouped, save, common_env, smtp_config
+│   │   ├── site_config.py  — classes: SiteInvalidError; functions: format_errors, ensure_register, selected_statement, get_selected, get_pointers, s…
+│   │   ├── site_sync.py  — functions: now, mail_ready, live_captcha_forms, unavailable, blocker, user_edit_locks +7
+│   │   └── worker.py  — functions: run_dir, kill_tree, request_stop, was_cancelled, forget, read_jsonl +11
+│   ├── web/
+│   │   ├── static/
+│   │   │   ├── css/
+│   │   │   │   ├── dashboard.css  — 271 lines
+│   │   │   │   ├── main.css  — 483 lines
+│   │   │   │   ├── run_detail.css  — 363 lines
+│   │   │   │   ├── run_live.css  — 466 lines
+│   │   │   │   └── ui.css  — 183 lines
+│   │   │   └── js/
+│   │   │       └── ui.js  — 156 lines
+│   │   ├── templates/
+│   │   │   ├── base.html  — standalone page; blocks: title, head, content, scripts
+│   │   │   ├── dashboard.html  — extends base.html; blocks: title, head, content
+│   │   │   ├── email_report.html  — standalone page
+│   │   │   ├── project_form.html  — extends base.html; blocks: title, content
+│   │   │   ├── projects.html  — extends base.html; blocks: title, content
+│   │   │   ├── run_detail.html  — extends base.html; blocks: title, content
+│   │   │   ├── run_live.html  — standalone page
+│   │   │   ├── runs.html  — extends base.html; blocks: title, content
+│   │   │   ├── settings.html  — extends base.html; blocks: title, content
+│   │   │   ├── testcases.html  — extends base.html; blocks: title, content
+│   │   │   └── testcases_form.html  — extends base.html; blocks: title, content
+│   │   ├── __init__.py
+│   │   ├── projects.py  — functions: get_project_or_404, back, visible_config, pointer_states, testcases_groups, validate +8
+│   │   ├── routes.py  — functions: ago, duration, host_of, percent, pass_tone, run_row +2
+│   │   ├── runs.py  — functions: get_run_or_404, finished_report, notify, page_url, result_rows, start_run +9
+│   │   ├── settings.py  — functions: settings_page, save_settings
+│   │   ├── templating.py
+│   │   └── testcases.py  — functions: get_case_or_404, back, validate, validate_new, delete_blocker, render_list +8
+│   ├── __init__.py
+│   └── main.py  — functions: lifespan, health
+├── docs/
+├── tests/
+│   ├── helpers/
+│   │   ├── forms.py  — Fill any form with QA test data, based on what each field looks like.
+│   │   ├── mailbox.py  — Test emails: unique addresses for forms, passwords, and reading the QA inbox over IMAP or Mailpit.
+│   │   ├── project.py  — classes: Project
+│   │   ├── shop.py  — functions: readable, js, path_of, norm, similar, parse_amount +88
+│   │   └── user.py  — classes: TestUser; functions: new_user
+│   ├── plugins/
+│   │   └── qa_reporter.py  — functions: seconds_of, locator_of, timeout_sentence, expectation_sentence, bare_assert_sentence, trim +9
+│   ├── suite/
+│   │   ├── auth/
+│   │   │   ├── test_login.py  — functions: path_of, unique_email, body_text, watch_console, console_failure, solve_captcha +14
+│   │   │   └── test_register.py  — functions: path_of, test_mode_enabled, env_flag, listed, unique_email, enable_hcaptcha_test_key +31
+│   │   ├── contact/
+│   │   │   └── test_contact_form.py  — functions: path_of, env_flag, test_mode_enabled, enable_hcaptcha_test_key, body_text, listed +27
+│   │   └── product/
+│   │       ├── test_cart.py  — functions: test_add_product_to_cart, test_cart_shows_added_item, test_change_quantity, test_remove_product, test_empty_…
+│   │       └── test_products.py  — functions: test_listing_page_loads, test_product_detail_opens_from_listing, test_price_consistent, test_search_returns_…
+│   └── conftest.py  — classes: Credentials; functions: pytest_addoption, pytest_configure, pytest_collection_modifyitems, project, credential…
+├── .gitignore
+├── alembic.ini  — 149 lines
+├── CLAUDE.md  — 34 lines
+├── generate_structure.py  — classes: Project; functions: keep_dir, keep_file, iter_files, read, trim, call_name +5
+└── pyproject.toml  — 36 lines
+```
+
+## HTTP routes
+
+| Method | Path | Handler | File |
+|---|---|---|---|
+| GET | `/health` | `health` | `app/main.py` |
+| GET | `/projects` | `list_projects` | `app/web/projects.py` |
+| GET | `/projects/new` | `new_project_form` | `app/web/projects.py` |
+| POST | `/projects/new` | `create_project` | `app/web/projects.py` |
+| POST | `/projects/{project_id}/delete` | `delete_project` | `app/web/projects.py` |
+| GET | `/projects/{project_id}/edit` | `edit_project_form` | `app/web/projects.py` |
+| POST | `/projects/{project_id}/edit` | `update_project` | `app/web/projects.py` |
+| POST | `/projects/{project_id}/toggle` | `toggle_project` | `app/web/projects.py` |
+| GET | `/` | `dashboard` | `app/web/routes.py` |
+| POST | `/projects/{project_id}/run` | `start_run` | `app/web/runs.py` |
+| GET | `/runs` | `list_runs` | `app/web/runs.py` |
+| GET | `/runs/{run_id}` | `run_detail` | `app/web/runs.py` |
+| POST | `/runs/{run_id}/email` | `email_report` | `app/web/runs.py` |
+| GET | `/runs/{run_id}/export/{fmt}` | `export_report` | `app/web/runs.py` |
+| GET | `/runs/{run_id}/frame` | `run_frame` | `app/web/runs.py` |
+| GET | `/runs/{run_id}/live` | `run_live` | `app/web/runs.py` |
+| POST | `/runs/{run_id}/remark` | `save_remark` | `app/web/runs.py` |
+| GET | `/runs/{run_id}/state` | `run_state` | `app/web/runs.py` |
+| POST | `/runs/{run_id}/stop` | `stop_run` | `app/web/runs.py` |
+| GET | `/settings` | `settings_page` | `app/web/settings.py` |
+| POST | `/settings` | `save_settings` | `app/web/settings.py` |
+| GET | `/testcases` | `list_testcases` | `app/web/testcases.py` |
+| GET | `/testcases/new` | `new_case_form` | `app/web/testcases.py` |
+| POST | `/testcases/new` | `create_case` | `app/web/testcases.py` |
+| POST | `/testcases/{case_id}/delete` | `delete_case` | `app/web/testcases.py` |
+| GET | `/testcases/{case_id}/edit` | `edit_case_form` | `app/web/testcases.py` |
+| POST | `/testcases/{case_id}/edit` | `update_case` | `app/web/testcases.py` |
+| POST | `/testcases/{case_id}/toggle` | `toggle_case` | `app/web/testcases.py` |
+
+## Database models
+
+| Table | Class | File | Columns |
+|---|---|---|---|
+| `project_tests` | `ProjectTest` | `app/models/project_test.py` | project_id, test_case_id, applicable, status, last_result, last_run_at, notes |
+| `projects` | `Project` | `app/models/project.py` | id, slug, name, stack, env, base_url, config, is_active, created_at |
+| `run_results` | `RunResult` | `app/models/run.py` | id, run_id, test_case_id, browser, status, duration_ms, error_message |
+| `runs` | `Run` | `app/models/run.py` | id, project_id, trigger_type, scope, status, queued_at, started_at, finished_at, summary, log, remark |
+| `settings` | `Setting` | `app/models/setting.py` | key, value |
+| `test_cases` | `TestCase` | `app/models/test_case.py` | id, code, group_code, title, expected, priority, is_active |
+
+## Templates
+
+| Template | Notes |
+|---|---|
+| `app/web/templates/base.html` | standalone page; blocks: title, head, content, scripts |
+| `app/web/templates/dashboard.html` | extends base.html; blocks: title, head, content |
+| `app/web/templates/email_report.html` | standalone page |
+| `app/web/templates/project_form.html` | extends base.html; blocks: title, content |
+| `app/web/templates/projects.html` | extends base.html; blocks: title, content |
+| `app/web/templates/run_detail.html` | extends base.html; blocks: title, content |
+| `app/web/templates/run_live.html` | standalone page |
+| `app/web/templates/runs.html` | extends base.html; blocks: title, content |
+| `app/web/templates/settings.html` | extends base.html; blocks: title, content |
+| `app/web/templates/testcases.html` | extends base.html; blocks: title, content |
+| `app/web/templates/testcases_form.html` | extends base.html; blocks: title, content |
+
+## Static assets
+
+- `app/web/static/css/dashboard.css`
+- `app/web/static/css/main.css`
+- `app/web/static/css/run_detail.css`
+- `app/web/static/css/run_live.css`
+- `app/web/static/css/ui.css`
+- `app/web/static/js/ui.js`
+
+## Tests
+
+| File | Pointer | Test |
+|---|---|---|
+| `tests/suite/auth/test_login.py` | LOG-01 | `test_login_page_loads` |
+| `tests/suite/auth/test_login.py` | LOG-02 | `test_login_valid_user` |
+| `tests/suite/auth/test_login.py` | LOG-03 | `test_login_wrong_password` |
+| `tests/suite/auth/test_login.py` | LOG-04 | `test_login_unknown_email` |
+| `tests/suite/auth/test_login.py` | LOG-05 | `test_login_empty_or_invalid_fields` |
+| `tests/suite/auth/test_login.py` | LOG-06 | `test_login_captcha_enforced` |
+| `tests/suite/auth/test_login.py` | LOG-07 | `test_logout` |
+| `tests/suite/auth/test_register.py` | - | `test_mode_enabled` |
+| `tests/suite/auth/test_register.py` | REG-01 | `test_register_page_loads` |
+| `tests/suite/auth/test_register.py` | REG-02 | `test_register_empty_required_fields` |
+| `tests/suite/auth/test_register.py` | REG-03 | `test_register_invalid_email_format` |
+| `tests/suite/auth/test_register.py` | REG-04 | `test_register_weak_or_mismatched_password` |
+| `tests/suite/auth/test_register.py` | REG-05 | `test_register_existing_email` |
+| `tests/suite/auth/test_register.py` | REG-06 | `test_register_captcha_keys_configured` |
+| `tests/suite/auth/test_register.py` | REG-07 | `test_register_missing_captcha` |
+| `tests/suite/auth/test_register.py` | REG-08 | `test_register_new_user` |
+| `tests/suite/auth/test_register.py` | REG-09 | `test_verification_email_received` |
+| `tests/suite/auth/test_register.py` | REG-10 | `test_verify_account_with_email_link` |
+| `tests/suite/auth/test_register.py` | REG-11 | `test_login_before_verification` |
+| `tests/suite/auth/test_register.py` | REG-12 | `test_reused_or_invalid_verification_link` |
+| `tests/suite/contact/test_contact_form.py` | - | `test_mode_enabled` |
+| `tests/suite/contact/test_contact_form.py` | CON-01 | `test_contact_page_loads` |
+| `tests/suite/contact/test_contact_form.py` | CON-02 | `test_contact_empty_required_fields` |
+| `tests/suite/contact/test_contact_form.py` | CON-03 | `test_contact_invalid_email_format` |
+| `tests/suite/contact/test_contact_form.py` | CON-04 | `test_contact_captcha_keys_configured` |
+| `tests/suite/contact/test_contact_form.py` | CON-05 | `test_contact_missing_captcha` |
+| `tests/suite/contact/test_contact_form.py` | CON-06 | `test_contact_valid_submission` |
+| `tests/suite/contact/test_contact_form.py` | CON-07 | `test_contact_notification_email` |
+| `tests/suite/contact/test_contact_form.py` | CON-08 | `test_contact_acknowledgement_email` |
+| `tests/suite/contact/test_contact_form.py` | CON-09 | `test_contact_double_click_submit` |
+| `tests/suite/product/test_cart.py` | CRT-01 | `test_add_product_to_cart` |
+| `tests/suite/product/test_cart.py` | CRT-02 | `test_cart_shows_added_item` |
+| `tests/suite/product/test_cart.py` | CRT-03 | `test_change_quantity` |
+| `tests/suite/product/test_cart.py` | CRT-04 | `test_remove_product` |
+| `tests/suite/product/test_cart.py` | CRT-05 | `test_empty_cart_state` |
+| `tests/suite/product/test_cart.py` | CRT-06 | `test_coupon` |
+| `tests/suite/product/test_cart.py` | CRT-07 | `test_add_same_product_twice` |
+| `tests/suite/product/test_cart.py` | CRT-08 | `test_add_two_different_products` |
+| `tests/suite/product/test_cart.py` | CRT-09 | `test_invalid_quantity` |
+| `tests/suite/product/test_cart.py` | CRT-10 | `test_cart_persists` |
+| `tests/suite/product/test_cart.py` | CRT-11 | `test_cart_counter_consistent` |
+| `tests/suite/product/test_cart.py` | CRT-12 | `test_guest_cart_kept_after_login` |
+| `tests/suite/product/test_cart.py` | CRT-13 | `test_rapid_double_click_add` |
+| `tests/suite/product/test_products.py` | PRD-01 | `test_listing_page_loads` |
+| `tests/suite/product/test_products.py` | PRD-02 | `test_product_detail_opens_from_listing` |
+| `tests/suite/product/test_products.py` | PRD-03 | `test_price_consistent` |
+| `tests/suite/product/test_products.py` | PRD-04 | `test_search_returns_relevant_products` |
+| `tests/suite/product/test_products.py` | PRD-05 | `test_out_of_stock_handling` |
+| `tests/suite/product/test_products.py` | PRD-06 | `test_sort_products` |
+| `tests/suite/product/test_products.py` | PRD-07 | `test_pagination_or_load_more` |
+| `tests/suite/product/test_products.py` | PRD-08 | `test_search_without_match` |
+| `tests/suite/product/test_products.py` | PRD-09 | `test_variant_selection` |
+| `tests/suite/product/test_products.py` | PRD-10 | `test_invalid_product_url` |
+
+## Environment variables read by the code
+
+| Variable | Used in |
+|---|---|
+| `MAILPIT_API_URL` | `tests/helpers/mailbox.py` |
+| `PYTHONPATH` | `app/services/worker.py` |
+| `QA_BROWSER_ARGS` | `app/services/discover.py` |
+| `QA_BROWSER_PATH` | `app/services/discover.py` |
+| `QA_CAPTCHA_TIMEOUT` | `tests/suite/auth/test_login.py`, `tests/suite/auth/test_register.py`, `tests/suite/contact/test_contact_form.py` |
+| `QA_CONTACT_NOTIFY_TO` | `tests/suite/contact/test_contact_form.py` |
+| `QA_COUPON_CODE` | `tests/suite/product/test_cart.py` |
+| `QA_FIRST_NAME` | `tests/helpers/forms.py`, `tests/suite/auth/test_register.py` |
+| `QA_HCAPTCHA_TEST_MODE` | `tests/suite/auth/test_register.py` |
+| `QA_IMAP_HOST` | `tests/helpers/mailbox.py` |
+| `QA_IMAP_PASSWORD` | `tests/helpers/mailbox.py` |
+| `QA_IMAP_USER` | `tests/helpers/mailbox.py` |
+| `QA_LAST_NAME` | `tests/helpers/forms.py` |
+| `QA_MAILPIT_API_URL` | `tests/helpers/mailbox.py` |
+| `QA_MAIL_MODE` | `tests/helpers/mailbox.py` |
+| `QA_NEW_ACCOUNT_PASSWORD` | `tests/helpers/mailbox.py` |
+| `QA_PROJECT_JSON` | `tests/conftest.py`, `tests/helpers/shop.py` |
+| `QA_RUN_DIR` | `tests/plugins/qa_reporter.py` |
+| `QA_TEST_EMAIL` | `tests/helpers/mailbox.py`, `tests/suite/auth/test_register.py` |
+| `QA_USER_EMAIL` | `tests/conftest.py`, `tests/helpers/shop.py` |
+| `QA_USER_PASSWORD` | `tests/conftest.py`, `tests/helpers/shop.py` |
+
+## Internal imports
+
+- `alembic/env.py` → `alembic`, `app.core.config`, `app.core.db`, `app.models`
+- `alembic/versions/a1f4c9d2b7e0_add_run_remark.py` → `alembic`
+- `app/core/db.py` → `app.core.config`
+- `app/core/seed.py` → `app.models`, `app.schemas.pointers`
+- `app/main.py` → `app.core.db`, `app.core.seed`, `app.services.worker`, `app.web`, `app.web.routes`
+- `app/models/__init__.py` → `app.models.project`, `app.models.project_test`, `app.models.run`, `app.models.setting`, `app.models.test_case`
+- `app/models/project.py` → `app.core.db`
+- `app/models/project_test.py` → `app.core.db`
+- `app/models/run.py` → `app.core.db`
+- `app/models/setting.py` → `app.core.db`
+- `app/models/test_case.py` → `app.core.db`
+- `app/schemas/pointers.py` → `app.core.db`, `app.models`
+- `app/schemas/site.py` → `app.schemas.pointers`
+- `app/services/discover.py` → `app.core.db`, `app.models.project`, `app.schemas.site`, `app.services.discover_flow`
+- `app/services/export.py` → `app.services.report`
+- `app/services/mailer.py` → `app.services`, `app.services.report`, `app.services.settings`
+- `app/services/provision.py` → `app.core.db`, `app.core.seed`, `app.models`, `app.schemas.pointers`, `app.schemas.site`, `app.services.discover`, `app.services.site_config`
+- `app/services/report.py` → `app.models.project`, `app.models.run`, `app.models.test_case`
+- `app/services/runner.py` → `app.core.db`, `app.models`, `app.services`, `app.services.provision`, `app.services.site_config`
+- `app/services/settings.py` → `app.models.setting`
+- `app/services/site_config.py` → `app.core.db`, `app.models`, `app.schemas.site`
+- `app/services/site_sync.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.schemas.site`, `app.services`, `app.services.site_config`
+- `app/services/worker.py` → `app.core.db`, `app.models`, `app.services`, `app.services.runner`, `app.services.site_config`
+- `app/web/projects.py` → `app.core.db`, `app.models`, `app.schemas.site`, `app.services.site_config`, `app.services.site_sync`, `app.services.worker`, `app.web.templating`
+- `app/web/routes.py` → `app.core.db`, `app.models`, `app.services`, `app.web.templating`
+- `app/web/runs.py` → `app.core.db`, `app.models`, `app.services`, `app.services.report`, `app.services.site_config`, `app.services.worker`, `app.web.templating`
+- `app/web/settings.py` → `app.core.db`, `app.services`, `app.web.templating`
+- `app/web/testcases.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.web.templating`
+- `tests/suite/auth/test_register.py` → `tests.helpers.mailbox`
+- `tests/suite/contact/test_contact_form.py` → `tests.helpers.mailbox`
+- `tests/suite/product/test_cart.py` → `tests.helpers.shop`
+- `tests/suite/product/test_products.py` → `tests.helpers.shop`

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Runs · Mastermind{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h1 class="h3 mb-0">Runs</h1>
+    <p class="text-muted mb-0">Latest 100 test runs</p>
+  </div>
+  <a class="btn btn-outline-secondary" href="/projects">Projects</a>
+</div>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Run</th>
+          <th>Site</th>
+          <th>Status</th>
+          <th>Queued</th>
+          <th>Duration</th>
+          <th>Results</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        {% set run = item.run %}
+        {% set summary = run.summary or {} %}
+        <tr>
+          <td>#{{ run.id }}</td>
+          <td class="fw-semibold">{{ item.project.name }}</td>
+          <td>
+            <span class="badge text-capitalize {% if run.status == 'passed' %}text-bg-success{% elif run.status in ('failed', 'error') %}text-bg-danger{% elif run.status == 'running' %}text-bg-primary{% else %}text-bg-secondary{% endif %}">{{ run.status }}</span>
+          </td>
+          <td>{{ run.queued_at.strftime('%Y-%m-%d %H:%M') if run.queued_at else '' }}</td>
+          <td>
+            {% if run.started_at and run.finished_at %}{{ ((run.finished_at - run.started_at).total_seconds() | round(0) | int) }}s{% endif %}
+          </td>
+          <td>
+            {% if summary.get('total') is not none and run.status not in ('queued', 'running') %}
+            {{ summary.get('passed', 0) }} passed, {{ summary.get('failed', 0) + summary.get('error', 0) }} failed, {{ summary.get('skipped', 0) }} skipped
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a class="btn btn-sm btn-outline-secondary" href="/runs/{{ run.id }}">{{ 'Watch' if run.status in ('queued', 'running') else 'Open' }}</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="text-center text-muted py-4">No runs yet. Use Run on the Projects page.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard · Mastermind{% endblock %}
+
+{% block head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/css/dashboard.css">
+{% endblock %}
+
+{% block content %}
+<div class="ov-page">
+  <header class="ov-head">
+    <div>
+      <h1 class="ov-title">Dashboard</h1>
+      <p class="ov-sub">Automated QA for common web features across all projects.</p>
+    </div>
+    <div class="ov-tools">
+      <a class="ov-btn" href="/runs"><i class="bi bi-clock-history"></i> Run history</a>
+    </div>
+  </header>
+
+  <section class="ov-band">
+    <div class="ov-cell {{ 'is-alert' if stats.failing else '' }}">
+      <div class="ov-cell-label">Failing projects</div>
+      <div class="ov-cell-value">{{ stats.failing }}</div>
+      <div class="ov-cell-note">{{ stats.blocked }} blocked tests</div>
+    </div>
+
+    <div class="ov-cell is-{{ stats.pass_tone }}">
+      <div class="ov-cell-label">Pass rate, last 7 days</div>
+      {% if stats.pass_rate is not none %}
+      <div class="ov-cell-value">{{ stats.pass_rate }}%</div>
+      <div class="ov-cell-note">{{ stats.results_week }} results counted</div>
+      <div class="ov-meter"><i data-w="{{ stats.pass_rate }}"></i></div>
+      {% else %}
+      <div class="ov-cell-value">–</div>
+      <div class="ov-cell-note">No results yet</div>
+      {% endif %}
+    </div>
+
+    <div class="ov-cell">
+      <div class="ov-cell-label">Runs today</div>
+      <div class="ov-cell-value">{{ stats.runs_today }}</div>
+      <div class="ov-cell-note">{{ stats.active_runs }} in progress</div>
+    </div>
+
+    <div class="ov-cell">
+      <div class="ov-cell-label">Projects</div>
+      <div class="ov-cell-value">{{ stats.projects }}</div>
+      <div class="ov-cell-note">{{ stats.active_projects }} active</div>
+    </div>
+  </section>
+
+  <div class="ov-layout">
+    <div class="ov-stack">
+      <section class="ov-panel">
+        <div class="ov-panel-head">
+          <h2 class="ov-panel-title">Projects</h2>
+          <a class="ov-link" href="/projects">Manage projects</a>
+        </div>
+        {% if projects %}
+        <div class="ov-scroll">
+          <table class="ov-table">
+            <thead>
+              <tr>
+                <th>Project</th>
+                <th>Environment</th>
+                <th>Latest run</th>
+                <th>Results</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in projects %}
+              <tr>
+                <td>
+                  <div class="ov-name">
+                    <a href="/projects/{{ p.id }}/edit"><strong>{{ p.name }}</strong></a>
+                    <small>
+                      {% if p.base_url %}<a class="ov-url ov-mono" href="{{ p.base_url }}" target="_blank" rel="noopener" title="{{ p.base_url }}">{{ p.host }}</a>{% else %}<span class="ov-mono">{{ p.slug }}</span>{% endif %}{% if p.stack %}, {{ p.stack }}{% endif %}
+                    </small>
+                  </div>
+                </td>
+                <td>
+                  <span class="ov-env is-{{ p.env }}">{{ p.env }}</span>{% if not p.is_active %}<span class="ov-env is-off">Inactive</span>{% endif %}
+                </td>
+                <td>
+                  {% if p.run %}
+                  <a class="ov-status is-{{ p.run.status }}" href="/runs/{{ p.run.id }}">{{ p.run.status }}</a>
+                  {% if p.run.status in ('running', 'queued') and p.host %}
+                  <div class="ov-when">{{ 'Testing' if p.run.status == 'running' else 'Waiting to test' }} <a class="ov-url ov-mono" href="{{ p.base_url }}" target="_blank" rel="noopener">{{ p.host }}</a></div>
+                  {% else %}
+                  <div class="ov-when">{{ p.run.when }}</div>
+                  {% endif %}
+                  {% else %}
+                  <span class="ov-muted">Not run yet</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if p.run %}
+                  <div class="ov-bar">
+                    <i class="b-pass" data-w="{{ p.run.pass_pct }}"></i>
+                    <i class="b-fail" data-w="{{ p.run.fail_pct }}"></i>
+                    <i class="b-skip" data-w="{{ p.run.skip_pct }}"></i>
+                  </div>
+                  <div class="ov-counts">
+                    <span><b>{{ p.run.passed }}</b> passed</span>
+                    <span class="{{ 'is-fail' if p.run.failed else '' }}"><b>{{ p.run.failed }}</b> failed</span>
+                    {% if p.run.p0_failed %}<span class="is-fail"><b>{{ p.run.p0_failed }}</b> P0</span>{% endif %}
+                    {% if p.blocked %}<span class="is-blocked">{{ p.blocked }} blocked</span>{% endif %}
+                  </div>
+                  {% elif p.blocked %}
+                  <div class="ov-counts"><span class="is-blocked">{{ p.blocked }} blocked</span></div>
+                  {% else %}
+                  <span class="ov-muted">No results</span>
+                  {% endif %}
+                </td>
+                <td class="is-end">
+                  <div class="ov-actions">
+                    {% if p.run %}<a class="ov-btn is-small" href="/runs/{{ p.run.id }}">View</a>{% endif %}
+                    <form method="post" action="/projects/{{ p.id }}/run">
+                      <button class="ov-btn is-small" type="submit"><i class="bi bi-play-fill"></i> Run</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="ov-empty">
+          <p>No projects yet. Add a site to start running tests against it.</p>
+          <a class="ov-btn is-primary" href="/projects/new"><i class="bi bi-plus-lg"></i> New project</a>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="ov-panel">
+        <div class="ov-panel-head">
+          <h2 class="ov-panel-title">Recent runs</h2>
+          <a class="ov-link" href="/runs">View all runs</a>
+        </div>
+        {% if recent %}
+        <div class="ov-scroll">
+          <table class="ov-table">
+            <thead>
+              <tr>
+                <th>Run</th>
+                <th>Project</th>
+                <th>Status</th>
+                <th>Results</th>
+                <th>Duration</th>
+                <th>Finished</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in recent %}
+              <tr>
+                <td><a class="ov-mono ov-link" href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+                <td>
+                  <div class="ov-name">
+                    <strong>{{ r.project_name }}</strong>
+                    {% if r.host %}<small><a class="ov-url ov-mono" href="{{ r.url }}" target="_blank" rel="noopener" title="{{ r.url }}">{{ r.host }}</a></small>{% endif %}
+                  </div>
+                </td>
+                <td><span class="ov-status is-{{ r.status }}">{{ r.status }}</span></td>
+                <td>
+                  <div class="ov-counts is-flush">
+                    <span><b>{{ r.passed }}</b> passed</span>
+                    <span class="{{ 'is-fail' if r.failed else '' }}"><b>{{ r.failed }}</b> failed</span>
+                  </div>
+                </td>
+                <td class="ov-muted">{{ r.duration }}</td>
+                <td class="ov-muted">{{ r.when }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="ov-empty"><p>No runs yet. Start one from a project above.</p></div>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="ov-stack">
+      <section class="ov-panel">
+        <div class="ov-panel-head">
+          <h2 class="ov-panel-title">Failing now</h2>
+          {% if failing %}<span class="ov-panel-note">{{ failing | length }} to fix</span>{% endif %}
+        </div>
+        {% if failing %}
+        {% for p in failing %}
+        <a class="ov-item is-failing" href="/runs/{{ p.run.id }}">
+          <div class="ov-name">
+            <strong>{{ p.name }}</strong>
+            <small>{{ p.run.failed }} failed{% if p.run.p0_failed %}, {{ p.run.p0_failed }} P0{% endif %}</small>
+          </div>
+          <span class="ov-item-meta">{{ p.run.when }}</span>
+        </a>
+        {% endfor %}
+        {% else %}
+        <div class="ov-empty"><p>No failing projects.</p></div>
+        {% endif %}
+      </section>
+
+      <section class="ov-panel">
+        <div class="ov-panel-head">
+          <h2 class="ov-panel-title">Blocked tests</h2>
+          {% if stats.blocked %}<span class="ov-panel-note">{{ stats.blocked }} total</span>{% endif %}
+        </div>
+        {% if blockers %}
+        {% for reason, count in blockers %}
+        <div class="ov-item">
+          <span>{{ reason }}</span>
+          <span class="ov-count">{{ count }}</span>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="ov-empty"><p>No blocked tests.</p></div>
+        {% endif %}
+      </section>
+
+      <section class="ov-panel">
+        <div class="ov-panel-head">
+          <h2 class="ov-panel-title">Setup</h2>
+          <a class="ov-link" href="/settings">Open settings</a>
+        </div>
+        <div class="ov-progress">
+          <div class="ov-meter"><i data-w="{{ checks_pct }}"></i></div>
+        </div>
+        {% for c in checks %}
+        <div class="ov-check {{ 'is-ok' if c.ok else '' }}">
+          <i class="bi {{ 'bi-check-circle-fill' if c.ok else 'bi-exclamation-circle' }}"></i>
+          <div><strong>{{ c.label }}</strong><small>{{ c.hint }}</small></div>
+        </div>
+        {% endfor %}
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.querySelectorAll("[data-w]").forEach(function (bar) {
+      var width = (parseFloat(bar.dataset.w) || 0) + "%";
+      if (reduced) { bar.style.width = width; return; }
+      requestAnimationFrame(function () { requestAnimationFrame(function () { bar.style.width = width; }); });
+    });
+  })();
+</script>
+{% endblock %}

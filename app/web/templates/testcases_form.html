@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}{% if case %}Edit {{ case.code }}{% else %}New Test Case{% endif %} · Mastermind{% endblock %}
+
+{% block content %}
+<a class="back-link" href="/testcases"><i class="bi bi-arrow-left"></i> Back to Testcases</a>
+
+<div class="page-head">
+  <div>
+    {% if case %}
+    <h1 class="page-title">Edit <span class="code-chip fs-5">{{ case.code }}</span></h1>
+    <p class="page-sub">Changes apply to every project that uses this test</p>
+    {% else %}
+    <h1 class="page-title">New Test Case</h1>
+    <p class="page-sub">Added to the master list shared by every project</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-xl-9">
+    <div class="card form-card">
+      <div class="card-body">
+        <form method="post" action="{% if case %}/testcases/{{ case.id }}/edit{% else %}/testcases/new{% endif %}" novalidate>
+          <section class="form-section">
+            <div class="section-title"><i class="bi bi-pencil-square"></i> Test details</div>
+            <div class="row g-3">
+              {% if case %}
+              <div class="col-md-2">
+                <label class="form-label">Priority</label>
+                <input class="form-control" value="{{ case.priority }}" disabled>
+              </div>
+
+              <div class="col-md-10">
+                <label class="form-label" for="title">Test</label>
+                <input class="form-control {% if errors.title %}is-invalid{% endif %}" id="title" name="title" value="{{ values.title }}">
+                {% if errors.title %}<div class="invalid-feedback">{{ errors.title }}</div>{% endif %}
+              </div>
+              {% else %}
+              <div class="col-md-3">
+                <label class="form-label" for="code">ID</label>
+                <input class="form-control {% if errors.code %}is-invalid{% endif %}" id="code" name="code" value="{{ values.code }}" placeholder="LOG-08" maxlength="16">
+                {% if errors.code %}<div class="invalid-feedback">{{ errors.code }}</div>{% endif %}
+              </div>
+
+              <div class="col-md-2">
+                <label class="form-label" for="priority">Priority</label>
+                <select class="form-select {% if errors.priority %}is-invalid{% endif %}" id="priority" name="priority">
+                  {% for item in priorities %}
+                  <option value="{{ item }}" {% if values.priority == item %}selected{% endif %}>{{ item }}</option>
+                  {% endfor %}
+                </select>
+                {% if errors.priority %}<div class="invalid-feedback">{{ errors.priority }}</div>{% endif %}
+              </div>
+
+              <div class="col-md-7">
+                <label class="form-label" for="title">Test</label>
+                <input class="form-control {% if errors.title %}is-invalid{% endif %}" id="title" name="title" value="{{ values.title }}">
+                {% if errors.title %}<div class="invalid-feedback">{{ errors.title }}</div>{% endif %}
+              </div>
+              {% endif %}
+
+              <div class="col-12">
+                <label class="form-label" for="expected">Expected result</label>
+                <input class="form-control {% if errors.expected %}is-invalid{% endif %}" id="expected" name="expected" value="{{ values.expected }}">
+                {% if errors.expected %}<div class="invalid-feedback">{{ errors.expected }}</div>{% endif %}
+              </div>
+            </div>
+          </section>
+
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg"></i> {% if case %}Save{% else %}Add Test Case{% endif %}</button>
+            <a class="btn btn-outline-secondary" href="/testcases">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if errors %}<div hidden data-toast="error" data-toast-message="Please fix the highlighted fields."></div>{% endif %}
+{% endblock %}

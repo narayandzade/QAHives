@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ subject }}</title>
+    <style>
+        .status-badge {
+            display: inline-block;
+            margin: 4px 8px 0 0;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+        }
+
+        .status-passed,
+        .status-pass,
+        .status-success,
+        .status-completed {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .status-failed,
+        .status-fail,
+        .status-error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .status-warning,
+        .status-partial {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .status-running,
+        .status-pending,
+        .status-skipped {
+            background: #e2e8f0;
+            color: #334155;
+        }
+
+        .stat-card {
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 14px 4px;
+        }
+
+        .stat-card:nth-child(1) {
+            background: #eef2ff;
+        }
+
+        .stat-card:nth-child(2) {
+            background: #f0fdf4;
+        }
+
+        .stat-card:nth-child(3) {
+            background: #fef2f2;
+        }
+
+        .stat-card:nth-child(4) {
+            background: #fffbeb;
+        }
+
+        .stat-card:nth-child(5) {
+            background: #f5f3ff;
+        }
+
+        .stat-card:nth-child(6) {
+            background: #f0f9ff;
+        }
+
+        .stat-value {
+            font-size: 22px;
+            line-height: 26px;
+            font-weight: 800;
+            color: #334155;
+        }
+
+        .stat-label {
+            margin-top: 3px;
+            font-size: 10.5px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            color: #64748b;
+        }
+
+        .pass-rate-value {
+            color: #4f46e5;
+        }
+
+        .pass-rate-fill {
+            background: #4f46e5;
+            border-radius: 999px;
+            height: 10px;
+            line-height: 10px;
+            font-size: 0;
+        }
+
+        .group-failed {
+            color: #991b1b;
+        }
+
+        .group-zero {
+            color: #94a3b8;
+        }
+
+        .group-cell {
+            border-bottom: 1px solid #f1f5f9;
+        }
+    </style>
+</head>
+
+<body style="margin:0;padding:0;background:#f1f5f9;">
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f1f5f9;">
+        <tr>
+            <td align="center" style="padding:28px 12px;">
+
+                <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+
+                    <tr>
+                        <td style="background:#0f172a;border-radius:16px 16px 0 0;padding:0;">
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+
+                                <tr>
+                                    <td style="height:5px;line-height:5px;font-size:0;background:#4f46e5;border-radius:16px 16px 0 0;">&nbsp;</td>
+                                </tr>
+
+                                <tr>
+                                    <td style="padding:22px 28px 6px 28px;">
+                                        <span style="font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:#a5b4fc;">QAHives &middot; Test report</span>
+                                    </td>
+                                </tr>
+
+                                <tr>
+                                    <td style="padding:0 28px 6px 28px;">
+                                        <div style="font-size:26px;line-height:32px;font-weight:800;letter-spacing:-0.4px;color:#ffffff;">{{ report.project_name }}</div>
+                                    </td>
+                                </tr>
+
+                                <tr>
+                                    <td style="padding:0 28px 22px 28px;">
+
+                                        <span class="status-badge status-{{ report.status|lower|replace(' ', '-') }}">{{ report.status }}</span>
+
+                                        <span style="display:inline-block;margin:4px 8px 0 0;padding:3px 10px;border-radius:999px;background:#1e293b;color:#cbd5e1;font-size:12px;font-weight:600;">Run #{{ report.run_id }}</span>
+
+                                        <span style="display:inline-block;margin:4px 8px 0 0;padding:3px 10px;border-radius:999px;background:#1e293b;color:#cbd5e1;font-size:12px;font-weight:600;">{{ report.env }}</span>
+
+                                        <span style="display:inline-block;margin:4px 0 0 0;padding:3px 10px;border-radius:999px;background:#1e293b;color:#cbd5e1;font-size:12px;font-weight:600;">{{ report.duration }}</span>
+
+                                    </td>
+                                </tr>
+
+                            </table>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="background:#ffffff;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:22px 28px 6px 28px;">
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                                <tr>
+                                    <td style="font-size:13px;color:#64748b;line-height:20px;">
+                                        <a href="{{ report.project_url }}" style="color:#4f46e5;text-decoration:none;font-weight:600;">{{ report.project_url }}</a><br>
+                                        Started {{ report.started_at }} &nbsp;&middot;&nbsp; Finished {{ report.finished_at }}
+                                    </td>
+                                </tr>
+                            </table>
+
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="background:#ffffff;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:12px 22px 4px 22px;">
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="6" border="0" style="border-collapse:separate;">
+                                <tr>
+                                    {% for label, value, color, bg in stats %}
+
+                                    <td align="center" width="16%" class="stat-card">
+                                        <div class="stat-value">{{ value }}</div>
+                                        <div class="stat-label">{{ label }}</div>
+                                    </td>
+
+                                    {% endfor %}
+                                </tr>
+                            </table>
+
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="background:#ffffff;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:14px 28px 8px 28px;">
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+
+                                <tr>
+                                    <td style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#64748b;padding-bottom:7px;">Pass rate</td>
+
+                                    <td align="right" class="pass-rate-value" style="font-size:13px;font-weight:800;padding-bottom:7px;">{{ report.pass_rate }}%</td>
+                                </tr>
+
+                                <tr>
+                                    <td colspan="2" style="background:#e2e8f0;border-radius:999px;height:10px;line-height:10px;font-size:0;">
+
+                                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                                            <tr>
+
+                                                {% if report.pass_rate > 0 %}
+                                                <td width="{{ report.pass_rate }}%" class="pass-rate-fill">&nbsp;</td>
+                                                {% endif %}
+
+                                                {% if report.pass_rate < 100 %}
+                                                <td style="height:10px;line-height:10px;font-size:0;">&nbsp;</td>
+                                                {% endif %}
+
+                                            </tr>
+                                        </table>
+
+                                    </td>
+                                </tr>
+
+                            </table>
+                        </td>
+                    </tr>
+
+                    {% if report.remark %}
+                    <tr>
+                        <td style="background:#ffffff;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:18px 28px 4px 28px;">
+
+                            <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#64748b;margin-bottom:8px;">Remark</div>
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                                <tr>
+                                    <td style="background:#eef2ff;border:1px solid #c7d2fe;border-left:4px solid #4f46e5;border-radius:10px;padding:12px 16px;font-size:13.5px;line-height:21px;color:#312e81;white-space:pre-wrap;">{{ report.remark }}</td>
+                                </tr>
+                            </table>
+
+                        </td>
+                    </tr>
+                    {% endif %}
+
+                    {% if report.groups %}
+                    <tr>
+                        <td style="background:#ffffff;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:20px 28px 4px 28px;">
+
+                            <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#64748b;margin-bottom:8px;">Summary by group</div>
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:12px;border-collapse:separate;overflow:hidden;">
+
+                                <tr style="background:#f8fafc;">
+                                    <td style="padding:9px 12px;font-size:10.5px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;border-bottom:1px solid #e2e8f0;">Group</td>
+
+                                    <td align="center" style="padding:9px 6px;font-size:10.5px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;border-bottom:1px solid #e2e8f0;">Total</td>
+
+                                    <td align="center" style="padding:9px 6px;font-size:10.5px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;border-bottom:1px solid #e2e8f0;">Pass</td>
+
+                                    <td align="center" style="padding:9px 6px;font-size:10.5px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;border-bottom:1px solid #e2e8f0;">Fail</td>
+
+                                    <td align="center" style="padding:9px 12px 9px 6px;font-size:10.5px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;border-bottom:1px solid #e2e8f0;">Other</td>
+                                </tr>
+
+                                {% for group in report.groups %}
+                                <tr>
+
+                                    <td class="group-cell" style="padding:10px 12px;font-size:13px;color:#0f172a;">
+                                        <span style="display:inline-block;padding:1px 7px;border-radius:6px;background:#fdf2f8;border:1px solid #fbcfe8;color:#be185d;font-size:11px;font-weight:700;font-family:Consolas,Menlo,monospace;">{{ group.code }}</span>
+
+                                        <span style="margin-left:6px;font-weight:600;">{{ group.title }}</span>
+                                    </td>
+
+                                    <td align="center" class="group-cell" style="padding:10px 6px;font-size:13px;font-weight:700;color:#334155;">{{ group.total }}</td>
+
+                                    <td align="center" class="group-cell" style="padding:10px 6px;font-size:13px;font-weight:800;color:#166534;">{{ group.passed }}</td>
+
+                                    <td align="center" class="group-cell {{ 'group-failed' if group.failed else 'group-zero' }}" style="padding:10px 6px;font-size:13px;font-weight:800;">{{ group.failed }}</td>
+
+                                    <td align="center" class="group-cell" style="padding:10px 12px 10px 6px;font-size:13px;font-weight:700;color:#64748b;">{{ group.other }}</td>
+
+                                </tr>
+                                {% endfor %}
+
+                            </table>
+                        </td>
+                    </tr>
+                    {% endif %}
+
+                    {% if findings %}
+                    <tr>
+                        <td style="background:#ffffff;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:22px 28px 6px 28px;">
+
+                            <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#92400e;margin-bottom:6px;">Key findings ({{ findings_total }})</div>
+
+                            <div style="font-size:12.5px;line-height:19px;color:#64748b;margin-bottom:10px;">{{ failing_total }} failed {{ 'test' if failing_total == 1 else 'tests' }} come from {{ findings_total }} distinct {{ 'issue' if findings_total == 1 else 'issues' }}, most important first.</div>
+
+                            {% for item in findings %}
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:8px;">
+                                <tr>
+                                    <td style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:10px;padding:11px 14px;">
+
+                                        <div style="font-size:12px;line-height:18px;font-weight:800;color:#92400e;">
+                                            {{ item.count }} {{ 'test' if item.count == 1 else 'tests' }} &middot; {{ item.priority }} &middot;
+                                            <span style="font-family:Consolas,Menlo,monospace;font-weight:700;">{{ item.codes }}</span>
+                                        </div>
+
+                                        <div style="margin-top:6px;font-size:13px;line-height:20px;color:#0f172a;">{{ item.message }}</div>
+
+                                    </td>
+                                </tr>
+                            </table>
+
+                            {% endfor %}
+
+                            {% if findings_more %}
+                            <div style="margin:2px 0 6px 0;font-size:12.5px;color:#64748b;">+ {{ findings_more }} more {{ 'issue' if findings_more == 1 else 'issues' }} in the attached report.</div>
+                            {% endif %}
+
+                        </td>
+                    </tr>
+                    {% endif %}
+
+                    <tr>
+                        <td style="background:#ffffff;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:22px 28px 6px 28px;">
+
+                            {% if failing %}
+
+                            <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#991b1b;margin-bottom:10px;">Failing tests ({{ failing_total }})</div>
+
+                            {% for item in failing %}
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:8px;">
+                                <tr>
+                                    <td style="background:#ffffff;border:1px solid #e2e8f0;border-left:4px solid #ef4444;border-radius:10px;padding:11px 14px;">
+
+                                        <div style="font-size:14px;line-height:20px;font-weight:600;color:#0f172a;">
+                                            <span style="display:inline-block;padding:1px 7px;border-radius:6px;background:#fdf2f8;border:1px solid #fbcfe8;color:#be185d;font-size:11.5px;font-weight:700;font-family:Consolas,Menlo,monospace;">{{ item.code }}</span>
+
+                                            <span style="margin-left:6px;">{{ item.title }}</span>
+                                        </div>
+
+                                        <div style="margin-top:6px;">
+
+                                            <span style="display:inline-block;padding:2px 9px;border-radius:999px;background:#f1f5f9;border:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#475569;">{{ item.browser }}</span>
+
+                                            {% if item.priority %}
+                                            <span style="display:inline-block;padding:2px 9px;border-radius:999px;background:#f1f5f9;border:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#475569;">{{ item.priority }}</span>
+                                            {% endif %}
+
+                                            <span style="display:inline-block;padding:2px 9px;border-radius:999px;background:#fee2e2;font-size:10px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;color:#991b1b;">{{ item.status }}</span>
+
+                                        </div>
+
+                                        {% if item.expected %}
+                                        <div style="margin-top:8px;font-size:12.5px;line-height:19px;color:#475569;"><b style="color:#0f172a;">Expected:</b> {{ item.expected }}</div>
+                                        {% endif %}
+
+                                        {% if item.actual %}
+                                        <div style="margin-top:6px;padding:8px 11px;border-radius:8px;background:#fff5f5;border:1px solid #f5c2c7;font-size:12.5px;line-height:19px;color:#842029;"><b>Actual:</b> {{ item.actual }}</div>
+                                        {% endif %}
+
+                                    </td>
+                                </tr>
+                            </table>
+
+                            {% endfor %}
+
+                            {% if failing_more %}
+                            <div style="margin:2px 0 6px 0;font-size:12.5px;color:#64748b;">+ {{ failing_more }} more failing {{ 'test' if failing_more == 1 else 'tests' }} in the attached report.</div>
+                            {% endif %}
+
+                            {% else %}
+
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                                <tr>
+                                    <td style="background:#f0fdf4;border:1px solid #bbf7d0;border-left:4px solid #22c55e;border-radius:10px;padding:13px 16px;font-size:13.5px;font-weight:600;color:#166534;">No failing tests in this run.</td>
+                                </tr>
+                            </table>
+
+                            {% endif %}
+
+                        </td>
+                    </tr>
+
+                    {% if attachments %}
+                    <tr>
+                        <td style="background:#ffffff;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:16px 28px 24px 28px;">
+
+                            <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#64748b;margin-bottom:8px;">Attached</div>
+
+                            {% for name in attachments %}
+                            <span style="display:inline-block;margin:0 6px 6px 0;padding:5px 12px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#334155;">{{ name }}</span>
+                            {% endfor %}
+
+                        </td>
+                    </tr>
+                    {% endif %}
+
+                    <tr>
+                        <td style="background:#f8fafc;border:1px solid #e2e8f0;border-top:1px solid #e2e8f0;border-radius:0 0 16px 16px;padding:16px 28px;font-size:12px;line-height:18px;color:#94a3b8;" align="center">
+                            Sent by QAHives &middot; Functional QA, automated.<br>
+                            Run #{{ report.run_id }} &middot; {{ report.project_name }}
+                        </td>
+                    </tr>
+
+                </table>
+            </td>
+        </tr>
+    </table>
+
+</body>
+</html>

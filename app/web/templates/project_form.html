@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} · Mastermind{% endblock %}
+
+{% block content %}
+<a class="back-link" href="/projects"><i class="bi bi-arrow-left"></i> Back to projects</a>
+
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{{ title }}</h1>
+    <p class="page-sub">Site details, scan options and the QA pointers to check</p>
+  </div>
+</div>
+
+{% if is_new %}
+<div class="alert alert-info sync-panel">
+  <i class="bi bi-magic"></i>
+  <div class="sync-body">After you save, the site is scanned automatically. Pages, form selectors, captcha, mail and features are filled in for you.</div>
+</div>
+{% endif %}
+
+{% if sync %}
+<div id="sync-panel" data-status="{{ sync.status }}" class="alert sync-panel {% if sync.status == 'ok' %}alert-success{% elif sync.status in ('queued', 'running') %}alert-info{% elif sync.status == 'failed' %}alert-danger{% else %}alert-warning{% endif %}">
+  <i class="bi {% if sync.status == 'ok' %}bi-check-circle-fill{% elif sync.status in ('queued', 'running') %}bi-arrow-repeat{% elif sync.status == 'failed' %}bi-x-circle-fill{% else %}bi-exclamation-triangle-fill{% endif %}"></i>
+  <div class="sync-body">
+    <div class="fw-semibold">Auto-config: {{ sync.status }}</div>
+    {% if sync.message %}<div>{{ sync.message }}</div>{% endif %}
+    {% if sync.finished_at %}<div class="small text-muted">Last update {{ sync.finished_at }}</div>{% endif %}
+    {% if sync.blocked %}<div class="small mt-1">{{ sync.blocked }} checked pointer(s) are blocked until the reason shown next to them is fixed. They unblock by themselves on the next save.</div>{% endif %}
+    {% for note in sync.notes or [] %}<div class="small">Note: {{ note }}</div>{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% if readiness %}
+<div class="alert alert-warning sync-panel">
+  <i class="bi bi-exclamation-triangle-fill"></i>
+  <div class="sync-body">
+    <div class="fw-semibold mb-1">This site cannot run until these are fixed:</div>
+    <ul class="mb-0">
+      {% for message in readiness %}
+      <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+<div class="card form-card">
+  <div class="card-body">
+    <form method="post" action="{{ action }}" novalidate>
+      <input type="hidden" name="config_origin" value="{{ values.config_origin }}">
+
+      <section class="form-section">
+        <div class="section-title"><i class="bi bi-globe2"></i> Site details</div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="name">Name</label>
+            <input class="form-control {% if errors.name %}is-invalid{% endif %}" id="name" name="name" value="{{ values.name }}">
+            {% if errors.name %}<div class="invalid-feedback">{{ errors.name }}</div>{% endif %}
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label" for="slug">Slug</label>
+            <input class="form-control {% if errors.slug %}is-invalid{% endif %}" id="slug" name="slug" value="{{ values.slug }}">
+            {% if errors.slug %}<div class="invalid-feedback">{{ errors.slug }}</div>{% endif %}
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label" for="stack">Stack</label>
+            <select class="form-select {% if errors.stack %}is-invalid{% endif %}" id="stack" name="stack">
+              {% for option in stacks %}
+              <option value="{{ option }}" {% if values.stack == option %}selected{% endif %}>{{ option }}</option>
+              {% endfor %}
+            </select>
+            {% if errors.stack %}<div class="invalid-feedback">{{ errors.stack }}</div>{% endif %}
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label" for="env">Environment</label>
+            <select class="form-select {% if errors.env %}is-invalid{% endif %}" id="env" name="env">
+              {% for option in envs %}
+              <option value="{{ option }}" {% if values.env == option %}selected{% endif %}>{{ option }}</option>
+              {% endfor %}
+            </select>
+            {% if errors.env %}<div class="invalid-feedback">{{ errors.env }}</div>{% endif %}
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label" for="base_url">Base URL</label>
+            <input class="form-control {% if errors.base_url %}is-invalid{% endif %}" id="base_url" name="base_url" value="{{ values.base_url }}" placeholder="https://staging.example.com">
+            {% if errors.base_url %}<div class="invalid-feedback">{{ errors.base_url }}</div>{% endif %}
+          </div>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <div class="section-title"><i class="bi bi-radar"></i> Scan and config</div>
+        {% if not is_new %}
+        <div class="mb-3">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="rescan" value="1" id="rescan" checked>
+            <label class="form-check-label fw-semibold" for="rescan">Scan the site again after saving</label>
+          </div>
+          <div class="form-text">Changing the Base URL always scans again. Saving without this box only recalculates features and pointers.</div>
+        </div>
+        {% endif %}
+
+        <details class="advanced-box" {% if errors.config %}open{% endif %}>
+          <summary>Advanced config (filled in automatically)</summary>
+          <textarea class="form-control font-monospace {% if errors.config %}is-invalid{% endif %}" id="config" name="config" rows="12">{{ values.config }}</textarea>
+          {% if errors.config %}<div class="invalid-feedback">{{ errors.config }}</div>{% endif %}
+          <div class="form-text mt-2">Edit only to override the scan. Any path, selector or block you change here is locked and the scan will not overwrite it.</div>
+        </details>
+      </section>
+
+      <section class="form-section">
+        <div class="section-title">
+          <i class="bi bi-check2-square"></i> QA pointers to check
+          <div class="btn-group btn-group-sm ms-auto" role="group">
+            <button class="btn btn-outline-secondary" type="button" data-pick="P0">P0 only</button>
+            <button class="btn btn-outline-secondary" type="button" data-pick="all">All</button>
+            <button class="btn btn-outline-secondary" type="button" data-pick="none">None</button>
+          </div>
+        </div>
+        {% if is_new %}<div class="form-text mb-3">Leave all unchecked to let the scan pick the P0 pointers for the pages it finds.</div>{% endif %}
+        {% if errors.pointers %}<div class="text-danger small mb-3">{{ errors.pointers }}</div>{% endif %}
+        <div class="row g-3">
+          {% for group in groups %}
+          <div class="col-md-6 col-xl-4">
+            <div class="pointer-group">
+              <div class="pointer-group-head">
+                <div class="form-check">
+                  <input class="form-check-input group-toggle" type="checkbox" id="group-{{ group.code }}" data-group="{{ group.code }}">
+                  <label class="form-check-label" for="group-{{ group.code }}">{{ group.title }}</label>
+                </div>
+              </div>
+              <div class="pointer-group-body">
+                {% for case in group.cases %}
+                {% set state = states.get(case.code) %}
+                <div class="pointer-item">
+                  <div class="form-check">
+                    <input class="form-check-input pointer" type="checkbox" name="pointers" value="{{ case.code }}" id="pointer-{{ case.code }}" data-group="{{ group.code }}" data-priority="{{ case.priority }}" {% if case.code in selected %}checked{% endif %}>
+                    <label class="form-check-label" for="pointer-{{ case.code }}">
+                      <span class="code-chip">{{ case.code }}</span>{{ case.title }}
+                      <span class="badge {% if case.priority == 'P0' %}text-bg-danger{% elif case.priority == 'P1' %}text-bg-warning{% else %}text-bg-secondary{% endif %}">{{ case.priority }}</span>
+                      {% if state and state.status == 'blocked' %}<span class="badge text-bg-dark">blocked</span>{% endif %}
+                    </label>
+                  </div>
+                  {% if state and state.status == 'blocked' and state.note %}<div class="pointer-note">{{ state.note | replace('auto: ', '') }}</div>{% endif %}
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg"></i> Save</button>
+        <a class="btn btn-outline-secondary" href="/projects">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if errors %}<div hidden data-toast="error" data-toast-message="Please fix the highlighted fields."></div>{% endif %}
+
+<script>
+  (function () {
+    var pointers = Array.prototype.slice.call(document.querySelectorAll("input.pointer"));
+    var toggles = Array.prototype.slice.call(document.querySelectorAll("input.group-toggle"));
+
+    function syncToggles() {
+      toggles.forEach(function (toggle) {
+        var members = pointers.filter(function (box) { return box.dataset.group === toggle.dataset.group; });
+        var checked = members.filter(function (box) { return box.checked; }).length;
+        toggle.checked = members.length > 0 && checked === members.length;
+        toggle.indeterminate = checked > 0 && checked < members.length;
+      });
+    }
+
+    toggles.forEach(function (toggle) {
+      toggle.addEventListener("change", function () {
+        pointers.forEach(function (box) {
+          if (box.dataset.group === toggle.dataset.group) {
+            box.checked = toggle.checked;
+          }
+        });
+        syncToggles();
+      });
+    });
+
+    pointers.forEach(function (box) {
+      box.addEventListener("change", syncToggles);
+    });
+
+    document.querySelectorAll("[data-pick]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var mode = button.dataset.pick;
+        pointers.forEach(function (box) {
+          box.checked = mode === "all" || (mode === "P0" && box.dataset.priority === "P0");
+        });
+        syncToggles();
+      });
+    });
+
+    syncToggles();
+
+    var panel = document.getElementById("sync-panel");
+    if (panel && (panel.dataset.status === "queued" || panel.dataset.status === "running")) {
+      var touched = false;
+      document.querySelector("form").addEventListener("input", function () { touched = true; });
+      document.querySelector("form").addEventListener("change", function () { touched = true; });
+      setTimeout(function () { if (!touched) { location.reload(); } }, 6000);
+    }
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,334 @@
+{% extends "base.html" %}
+
+{% block title %}Run #{{ run.id }} · QAHives{% endblock %}
+
+{% block content %}
+
+<header class="rd-top">
+  <div class="rd-title-wrap min-w-0">
+    <h1 class="rd-h1">{{ project.name }} <span class="rd-runno">run #{{ run.id }}</span></h1>
+    <div class="rd-sub">
+      <code class="rd-slug">{{ project.slug }}</code>
+      <span id="status-badge" class="rd-status rd-status-{{ run.status }}">{{ run.status }}</span>
+      <span id="progress" class="rd-progress"></span>
+    </div>
+  </div>
+  <div class="rd-actions">
+    <a class="btn btn-outline-secondary" href="/runs"><i class="bi bi-clock-history"></i> Run history</a>
+    <a class="btn btn-outline-secondary" href="/runs/{{ run.id }}/live" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Open live view</a>
+    <form id="stop-form" method="post" action="/runs/{{ run.id }}/stop" class="{% if run.status not in ('queued', 'running') %}d-none{% endif %}" data-confirm="The tests that are still running will be stopped." data-confirm-title="Stop this run?" data-confirm-button="Stop run" data-confirm-tone="warning">
+      <button class="btn btn-danger" type="submit"><i class="bi bi-stop-fill"></i> Stop</button>
+    </form>
+    <form method="post" action="/projects/{{ project.id }}/run">
+      <button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat"></i> Run again</button>
+    </form>
+  </div>
+</header>
+
+<div class="rd-note"><i class="bi bi-info-circle"></i> The run continues in the background. You can leave this page and come back from Run history.</div>
+
+<div class="rd-layout" id="run-root" data-run-id="{{ run.id }}">
+  <section class="card rd-stage min-w-0">
+    <div class="rd-stage-bar">
+      <span class="rd-dots"><i></i><i></i><i></i></span>
+      <span class="rd-stage-title"><i class="bi bi-display"></i> Live browser view</span>
+    </div>
+    <iframe src="/runs/{{ run.id }}/live" title="Live browser view" class="rd-frame"></iframe>
+  </section>
+
+  <aside class="rd-side min-w-0">
+    <div class="card rd-panel">
+      <div class="rd-panel-head">
+        <span class="rd-panel-title"><i class="bi bi-list-check"></i> Results</span>
+        <div class="rd-counts">
+          <span class="rd-count rd-count-pass" title="Passed"><i class="bi bi-check-lg"></i><b id="c-pass">0</b></span>
+          <span class="rd-count rd-count-fail" title="Failed"><i class="bi bi-x-lg"></i><b id="c-fail">0</b></span>
+          <span class="rd-count rd-count-skip" title="Skipped"><i class="bi bi-dash-lg"></i><b id="c-skip">0</b></span>
+        </div>
+      </div>
+      <div id="results-body" class="rd-list">
+        <div class="rd-empty"><i class="bi bi-hourglass-split"></i><span>Waiting for results…</span></div>
+      </div>
+    </div>
+
+    <div id="report-card" class="card rd-panel{% if run.status in ('queued', 'running') %} d-none{% endif %}">
+      <div class="rd-panel-head">
+        <span class="rd-panel-title"><i class="bi bi-file-earmark-text"></i> Report</span>
+      </div>
+      <div class="rd-report">
+        <div class="rd-report-block">
+          <div class="rd-report-label">Download</div>
+          <div class="rd-report-buttons">
+            <a class="btn btn-sm btn-outline-secondary" href="/runs/{{ run.id }}/export/pdf"><i class="bi bi-filetype-pdf"></i> PDF</a>
+            <a class="btn btn-sm btn-outline-secondary" href="/runs/{{ run.id }}/export/docx"><i class="bi bi-filetype-docx"></i> Word</a>
+            <a class="btn btn-sm btn-outline-secondary" href="/runs/{{ run.id }}/export/xlsx"><i class="bi bi-filetype-xlsx"></i> Excel</a>
+          </div>
+        </div>
+
+        <form class="rd-report-block" method="post" action="/runs/{{ run.id }}/remark">
+          <label class="rd-report-label" for="remark">Remark</label>
+          <textarea class="form-control" id="remark" name="remark" rows="3" placeholder="Added to every report for this run">{{ run.remark or "" }}</textarea>
+          <div class="rd-report-buttons">
+            <button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-save"></i> Save remark</button>
+          </div>
+        </form>
+
+        <form id="email-form" class="rd-report-block" method="post" action="/runs/{{ run.id }}/email">
+          <label class="rd-report-label" for="recipients">Email report</label>
+          <input class="form-control" id="recipients" name="recipients" type="text" placeholder="name@example.com, other@example.com" {% if not mail_ready %}disabled{% endif %}>
+          <div class="rd-report-formats">
+            {% for fmt in formats %}
+            <label class="rd-report-check">
+              <input type="checkbox" name="formats" value="{{ fmt }}" {% if fmt == "pdf" %}checked{% endif %} {% if not mail_ready %}disabled{% endif %}>
+              <span>{{ fmt|upper }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          {% if not mail_ready %}
+          <div class="rd-report-hint"><i class="bi bi-info-circle"></i> Add the SMTP host and sender in <a href="/settings">Settings</a> to send email.</div>
+          {% endif %}
+          <div class="rd-report-buttons">
+            <button class="btn btn-sm btn-primary" type="submit" {% if not mail_ready %}disabled{% endif %}><i class="bi bi-send"></i> Send email</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="log-card" class="card rd-panel d-none">
+      <div class="rd-panel-head">
+        <span class="rd-panel-title"><i class="bi bi-terminal"></i> Pytest log</span>
+        <button type="button" id="log-copy" class="btn btn-sm btn-outline-secondary"><i class="bi bi-clipboard"></i> Copy</button>
+      </div>
+      <pre id="run-log" class="rd-log"></pre>
+    </div>
+  </aside>
+</div>
+
+<script>
+  (function () {
+    var runId = document.getElementById("run-root").dataset.runId;
+    var badge = document.getElementById("status-badge");
+    var progress = document.getElementById("progress");
+    var body = document.getElementById("results-body");
+    var logCard = document.getElementById("log-card");
+    var logBox = document.getElementById("run-log");
+    var logCopy = document.getElementById("log-copy");
+    var stopForm = document.getElementById("stop-form");
+    var reportCard = document.getElementById("report-card");
+    var emailForm = document.getElementById("email-form");
+    var finished = ["passed", "failed", "error", "cancelled"];
+    var outcomeIcon = { passed: "bi-check-lg", failed: "bi-x-lg", error: "bi-exclamation-lg", skipped: "bi-dash-lg", flaky: "bi-arrow-repeat" };
+    var labelClass = "small fw-semibold text-uppercase text-muted mt-2 mb-1";
+    var signature = "";
+    var openState = {};
+    var seen = {};
+
+    function element(tag, text, className) {
+      var node = document.createElement(tag);
+      if (text !== undefined && text !== null) { node.textContent = text; }
+      if (className) { node.className = className; }
+      return node;
+    }
+
+    function copyText(text, button) {
+      var done = function () {
+        var old = button.innerHTML;
+        button.textContent = "Copied";
+        setTimeout(function () { button.innerHTML = old; }, 1200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else {
+        var area = document.createElement("textarea");
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        document.body.removeChild(area);
+        done();
+      }
+    }
+
+    function summaryOf(error) {
+      var lines = error.split("\n").map(function (line) { return line.trim(); }).filter(Boolean);
+      if (!lines.length) { return ""; }
+      if (lines[0].indexOf("CONSOLE_ERRORS") === 0) { return lines[lines.length - 1]; }
+      return lines.length > 1 ? lines[0] + " (+" + (lines.length - 1) + " more)" : lines[0];
+    }
+
+    function actualNode(item) {
+      if (item.outcome === "failed" || item.outcome === "error") {
+        return element("pre", item.error || "No details were recorded for this result.", "rd-error");
+      }
+      if (item.outcome === "skipped") {
+        return element("div", item.error || "Skipped.", "rd-noerror");
+      }
+      if (item.error) {
+        return element("pre", item.error, "rd-error");
+      }
+      return element("div", "As expected.", "rd-noerror");
+    }
+
+    function renderResults(results) {
+      var next = JSON.stringify(results);
+      if (next === signature) { return; }
+      signature = next;
+      body.replaceChildren();
+
+      if (!results.length) {
+        var empty = element("div", null, "rd-empty");
+        empty.appendChild(element("i", null, "bi bi-hourglass-split"));
+        empty.appendChild(element("span", "Waiting for results…"));
+        body.appendChild(empty);
+        return;
+      }
+
+      results.forEach(function (item, index) {
+        var key = item.code + ":" + index;
+        var card = element("details", null, "rd-item rd-" + item.outcome);
+        if (openState[key]) { card.open = true; }
+        if (!seen[key]) {
+          seen[key] = true;
+          card.classList.add("rd-enter");
+          card.style.animationDelay = Math.min(index, 12) * 30 + "ms";
+        }
+        card.addEventListener("toggle", function () { openState[key] = card.open; });
+
+        var head = element("summary", null, "rd-head");
+        var icon = element("span", null, "rd-icon");
+        icon.appendChild(element("i", null, "bi " + (outcomeIcon[item.outcome] || "bi-circle")));
+        head.appendChild(icon);
+
+        var main = element("div", null, "rd-main");
+        var line = element("div", null, "rd-line");
+        line.appendChild(element("code", item.code, "rd-code"));
+        line.appendChild(element("span", item.title || "", "rd-title"));
+        main.appendChild(line);
+        if (item.error) {
+          main.appendChild(element("div", summaryOf(item.error), "rd-preview"));
+        }
+        head.appendChild(main);
+
+        var side = element("div", null, "rd-side-info");
+        side.appendChild(element("span", item.outcome, "rd-pill"));
+        side.appendChild(element("span", (item.duration_ms / 1000).toFixed(1) + "s", "rd-time"));
+        head.appendChild(side);
+        card.appendChild(head);
+
+        var detail = element("div", null, "rd-detail");
+        var meta = element("div", null, "rd-meta");
+        meta.appendChild(element("span", item.browser || "chromium", "rd-chip"));
+        if (item.priority) { meta.appendChild(element("span", item.priority, "rd-chip")); }
+        if (item.error) {
+          var copy = element("button", "Copy actual result", "btn btn-sm btn-outline-secondary ms-auto");
+          copy.type = "button";
+          copy.addEventListener("click", function (event) {
+            event.preventDefault();
+            copyText(item.error, copy);
+          });
+          meta.appendChild(copy);
+        }
+        detail.appendChild(meta);
+
+        if (item.expected) {
+          detail.appendChild(element("div", "Expected", labelClass));
+          detail.appendChild(element("div", item.expected, "rd-noerror"));
+        }
+        detail.appendChild(element("div", "Actual result", labelClass));
+        detail.appendChild(actualNode(item));
+        card.appendChild(detail);
+
+        body.appendChild(card);
+      });
+    }
+
+    function render(state) {
+      var isFinished = finished.indexOf(state.status) !== -1;
+      badge.textContent = state.status;
+      badge.className = "rd-status rd-status-" + state.status;
+      stopForm.classList.toggle("d-none", isFinished);
+      reportCard.classList.toggle("d-none", !isFinished);
+
+      var results = state.results || [];
+      var total = (state.summary && state.summary.total) || 0;
+      if (state.status === "running" && state.current) {
+        progress.textContent = "Now: " + state.current.code + " " + state.current.title;
+      } else if (state.status === "running" || state.status === "queued") {
+        progress.textContent = results.length + (total ? " / " + total : "") + " done";
+      } else if (state.status === "cancelled") {
+        progress.textContent = "Stopped by user";
+      } else {
+        progress.textContent = "";
+      }
+
+      var count = function (names) {
+        return results.filter(function (r) { return names.indexOf(r.outcome) !== -1; }).length;
+      };
+      document.getElementById("c-pass").textContent = count(["passed", "flaky"]);
+      document.getElementById("c-fail").textContent = count(["failed", "error"]);
+      document.getElementById("c-skip").textContent = count(["skipped"]);
+
+      renderResults(results);
+
+      if (state.log && (state.status === "error" || state.status === "failed")) {
+        logBox.textContent = state.log;
+        logCard.classList.remove("d-none");
+      }
+    }
+
+    function errorText(data) {
+      if (data && typeof data.message === "string" && data.message) { return data.message; }
+      if (data && typeof data.detail === "string" && data.detail) { return data.detail; }
+      return "Could not send the email.";
+    }
+
+    emailForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var button = emailForm.querySelector('button[type="submit"]');
+      if (button.disabled) { return; }
+      var original = button.innerHTML;
+      button.disabled = true;
+      button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Sending…';
+
+      fetch(emailForm.action, {
+        method: "POST",
+        body: new FormData(emailForm),
+        headers: { Accept: "application/json" }
+      })
+        .then(function (response) {
+          return response.json().catch(function () { return {}; }).then(function (data) {
+            return { ok: response.ok, data: data };
+          });
+        })
+        .then(function (result) {
+          if (result.ok && result.data.ok) {
+            window.ui.success(result.data.message, "Email sent");
+          } else {
+            window.ui.error(errorText(result.data), "Email failed");
+          }
+        })
+        .catch(function () {
+          window.ui.error("Network error. Check your connection and try again.", "Email failed");
+        })
+        .then(function () {
+          button.disabled = false;
+          button.innerHTML = original;
+        });
+    });
+
+    logCopy.addEventListener("click", function () { copyText(logBox.textContent, logCopy); });
+
+    function poll() {
+      fetch("/runs/" + runId + "/state", { cache: "no-store" })
+        .then(function (response) { return response.json(); })
+        .then(function (state) {
+          render(state);
+          if (finished.indexOf(state.status) === -1) { setTimeout(poll, 1500); }
+        })
+        .catch(function () { setTimeout(poll, 3000); });
+    }
+
+    poll();
+  })();
+</script>
+{% endblock %}
