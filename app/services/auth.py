@@ -1,10 +1,13 @@
-
 import os
 import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
+from dotenv import dotenv_values
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -16,6 +19,7 @@ LOCK_MINUTES = 15
 ROLES = ("admin", "user")
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 @dataclass(frozen=True)
@@ -32,25 +36,41 @@ class Identity:
         return self.role == "admin"
 
 
+@lru_cache(maxsize=1)
+def dotenv_data():
+    if not ENV_FILE.exists():
+        return {}
+    return {key: value for key, value in dotenv_values(ENV_FILE).items() if value is not None}
+
+
+def env_value(name, default=""):
+    value = os.environ.get(name)
+    if value is None:
+        value = dotenv_data().get(name)
+    return default if value is None else value
+
+
 def now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def initials_of(user):
-    words = (user.full_name or user.username).replace(".", " ").replace("_", " ").replace("-", " ").split()
+    account: Any = user
+    words = (account.full_name or account.username).replace(".", " ").replace("_", " ").replace("-", " ").split()
     if len(words) >= 2:
         return (words[0][0] + words[1][0]).upper()
     return (words[0][:2] if words else "?").upper()
 
 
 def identity(user):
+    account: Any = user
     return Identity(
-        id=user.id,
-        username=user.username,
-        email=user.email,
-        full_name=user.full_name,
-        role=user.role,
-        initials=initials_of(user),
+        id=account.id,
+        username=account.username,
+        email=account.email,
+        full_name=account.full_name,
+        role=account.role,
+        initials=initials_of(account),
     )
 
 
@@ -111,21 +131,22 @@ def authenticate(db: Session, identifier, password):
     if user is None:
         verify_password(password, DUMMY_HASH)
         return None, "Invalid username or password."
-    if user.locked_until and user.locked_until > now():
-        minutes = int((user.locked_until - now()).total_seconds() // 60) + 1
+    account: Any = user
+    if account.locked_until and account.locked_until > now():
+        minutes = int((account.locked_until - now()).total_seconds() // 60) + 1
         return None, f"Too many failed attempts. Try again in {minutes} min."
-    if not verify_password(password, user.password_hash):
-        user.failed_attempts = (user.failed_attempts or 0) + 1
-        if user.failed_attempts >= MAX_ATTEMPTS:
-            user.locked_until = now() + timedelta(minutes=LOCK_MINUTES)
-            user.failed_attempts = 0
+    if not verify_password(password, account.password_hash):
+        account.failed_attempts = (account.failed_attempts or 0) + 1
+        if account.failed_attempts >= MAX_ATTEMPTS:
+            account.locked_until = now() + timedelta(minutes=LOCK_MINUTES)
+            account.failed_attempts = 0
         db.commit()
         return None, "Invalid username or password."
-    if not user.is_active:
+    if not account.is_active:
         return None, "This account is disabled. Contact an administrator."
-    user.failed_attempts = 0
-    user.locked_until = None
-    user.last_login_at = now()
+    account.failed_attempts = 0
+    account.locked_until = None
+    account.last_login_at = now()
     db.commit()
     return user, None
 
@@ -148,15 +169,23 @@ def create_user(db: Session, values, password):
 
 
 def update_user(db: Session, user, values, password):
-    user.full_name = values["full_name"]
-    user.username = values["username"]
-    user.email = values["email"]
-    user.role = values["role"]
-    user.is_active = values["is_active"]
+    account: Any = user
+    account.full_name = values["full_name"]
+    account.username = values["username"]
+    account.email = values["email"]
+    account.role = values["role"]
+    account.is_active = values["is_active"]
     if password:
-        user.password_hash = hash_password(password)
-        user.failed_attempts = 0
-        user.locked_until = None
+        account.password_hash = hash_password(password)
+        account.failed_attempts = 0
+        account.locked_until = None
+    db.commit()
+    return user
+
+
+def set_active(db: Session, user, active):
+    account: Any = user
+    account.is_active = bool(active)
     db.commit()
     return user
 
@@ -166,7 +195,8 @@ def active_admins(db: Session):
 
 
 def would_remove_last_admin(db: Session, user):
-    return user.role == "admin" and user.is_active and active_admins(db) <= 1
+    account: Any = user
+    return account.role == "admin" and bool(account.is_active) and active_admins(db) <= 1
 
 
 def ago(moment):
@@ -185,28 +215,56 @@ def ago(moment):
 
 
 def row(user, me_id):
+    account: Any = user
     return {
-        "id": user.id,
-        "username": user.username,
-        "email": user.email,
-        "full_name": user.full_name or user.username,
-        "role": user.role,
-        "is_active": user.is_active,
-        "locked": bool(user.locked_until and user.locked_until > now()),
-        "initials": initials_of(user),
-        "tone": user.id % 6,
-        "last_login": ago(user.last_login_at),
-        "created": user.created_at.strftime("%d %b %Y") if user.created_at else "",
-        "is_self": user.id == me_id,
+        "id": account.id,
+        "username": account.username,
+        "email": account.email,
+        "full_name": account.full_name or account.username,
+        "role": account.role,
+        "is_active": account.is_active,
+        "locked": bool(account.locked_until and account.locked_until > now()),
+        "initials": initials_of(account),
+        "tone": account.id % 6,
+        "last_login": ago(account.last_login_at),
+        "created": account.created_at.strftime("%d %b %Y") if account.created_at else "",
+        "is_self": account.id == me_id,
     }
 
 
+def sync_admin(db: Session, username, email, password):
+    user = db.query(User).filter(or_(User.username == username, User.email == email)).first()
+    if user is None:
+        return False
+    account: Any = user
+    changed = False
+    if not verify_password(password, account.password_hash):
+        account.password_hash = hash_password(password)
+        changed = True
+    if account.failed_attempts or account.locked_until:
+        account.failed_attempts = 0
+        account.locked_until = None
+        changed = True
+    if not account.is_active:
+        account.is_active = True
+        changed = True
+    if account.role != "admin":
+        account.role = "admin"
+        changed = True
+    if changed:
+        db.commit()
+    return changed
+
+
 def ensure_admin(db: Session):
-    if db.query(func.count(User.id)).scalar():
+    username = env_value("ADMIN_USERNAME", "admin").strip().lower() or "admin"
+    email = env_value("ADMIN_EMAIL", "admin@example.com").strip().lower()
+    password = env_value("ADMIN_PASSWORD", "")
+    has_users = bool(db.query(func.count(User.id)).scalar())
+    if has_users:
+        if password and sync_admin(db, username, email, password):
+            print(f"[auth] Admin '{username}' synced from ADMIN_PASSWORD")
         return
-    username = os.environ.get("ADMIN_USERNAME", "admin").strip().lower()
-    email = os.environ.get("ADMIN_EMAIL", "narayan.z@supporthives.com").strip().lower()
-    password = os.environ.get("ADMIN_PASSWORD", "")
     generated = not password
     if generated:
         password = secrets.token_urlsafe(12)

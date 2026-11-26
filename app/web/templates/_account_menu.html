@@ -1,6 +1,5 @@
 {% if request and request.state.user %}
 {% set u = request.state.user %}
-<link rel="stylesheet" href="/static/css/auth.css">
 <div class="am" data-am>
   <button class="am-btn" type="button" aria-haspopup="true" aria-expanded="false" data-am-toggle>
     <span class="am-avatar">{{ u.initials }}</span>
@@ -16,6 +15,7 @@
         <span class="am-role">{{ u.role }}</span>
       </div>
     </div>
+    <a class="am-item" role="menuitem" href="/activity"><i class="bi bi-clock-history"></i> Activity</a>
     {% if u.is_admin %}
     <a class="am-item" role="menuitem" href="/users"><i class="bi bi-people"></i> Users</a>
     {% endif %}

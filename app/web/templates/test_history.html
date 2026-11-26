@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ case.code }} history · QAHives{% endblock %}
+{% block content %}
+<a class="back-link" href="/testcases"><i class="bi bi-arrow-left"></i> TestCases</a>
+<div class="page-head">
+  <div>
+    <h1 class="page-title"><span class="code-chip">{{ case.code }}</span> {{ case.title }}</h1>
+    <p class="page-sub">Execution history and who started each run.</p>
+  </div>
+  <div class="page-actions">
+    <span class="stat-pill"><span class="dot dot-dark"></span> <strong>{{ summary.total }}</strong> runs</span>
+    <span class="stat-pill"><span class="dot dot-green"></span> <strong>{{ summary.passed }}</strong> passed</span>
+    <span class="stat-pill"><span class="dot dot-red"></span> <strong>{{ summary.failed }}</strong> failed</span>
+    <span class="stat-pill"><strong>{{ summary.people }}</strong> people</span>
+  </div>
+</div>
+
+<div class="card data-card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr><th>Run</th><th>Project</th><th>Result</th><th>Browser</th><th>Duration</th><th>Run by</th><th>When</th></tr>
+      </thead>
+      <tbody>
+        {% for h in history %}
+        <tr>
+          <td><a href="/runs/{{ h.run_id }}">#{{ h.run_id }}</a></td>
+          <td>{{ h.project or "—" }}</td>
+          <td>
+            <span class="badge text-bg-{% if h.status in ('passed', 'pass') %}success{% elif h.status in ('failed', 'fail', 'error') %}danger{% else %}secondary{% endif %}">{{ h.status or "—" }}</span>
+            {% if h.error %}<div class="cell-clamp text-muted mt-1">{{ h.error }}</div>{% endif %}
+          </td>
+          <td>{{ h.browser or "—" }}</td>
+          <td>{{ h.duration }}</td>
+          <td class="name-cell">{{ h.actor }}</td>
+          <td class="text-nowrap" title="{{ h.when }}">{{ h.ago }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty-row"><i class="bi bi-clock-history"></i>This test has not run yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

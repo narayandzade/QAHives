@@ -3,121 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex">
-  <title>Sign in · Mastermind</title>
+  <title>Sign in · QAHives</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/static/css/auth.css">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/static/css/auth.css" rel="stylesheet">
 </head>
 <body class="au-body">
-  <div class="au-shell">
-    <aside class="au-brand">
-      <div class="au-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="au-grid" aria-hidden="true"></div>
-      <div class="au-brand-inner">
-        <div class="au-logo">
-          <span class="au-logo-mark"><i class="bi bi-hexagon-fill"></i></span>
-          <span>Mastermind</span>
-        </div>
+  <header class="au-topbar">
+    <div class="au-topbar-inner">
+      <a class="au-brand" href="/login">
+        <span class="au-logo-mark"><i class="bi bi-hexagon-fill"></i></span>
+        <span class="au-brand-text">
+          <span class="au-brand-word"><span>QA</span>Hives</span>
+          <small>Functional QA, automated.</small>
+        </span>
+      </a>
+    </div>
+  </header>
 
-        <div class="au-pitch">
-          <h2>Ship every release with confidence.</h2>
-          <p>Automated QA for common web features across all your projects, in one calm place.</p>
-
-          <ul class="au-points">
-            <li>
-              <span class="au-point-icon"><i class="bi bi-play-circle"></i></span>
-              <div><strong>One-click test runs</strong><small>Login, register, contact, cart and more.</small></div>
-            </li>
-            <li>
-              <span class="au-point-icon"><i class="bi bi-bar-chart-line"></i></span>
-              <div><strong>Clear pass and fail reports</strong><small>Export or email results to your team.</small></div>
-            </li>
-            <li>
-              <span class="au-point-icon"><i class="bi bi-broadcast"></i></span>
-              <div><strong>Watch runs live</strong><small>Follow every step as it happens.</small></div>
-            </li>
-          </ul>
-        </div>
-
-        <div class="au-mock" aria-hidden="true">
-          <div class="au-mock-head">
-            <span>Latest run</span>
-            <span class="au-live"><i></i> Running</span>
-          </div>
-          <div class="au-mock-row">
-            <span>Login</span>
-            <div class="au-bar"><i style="--w:96%; --d:0s"></i></div>
-            <b>96%</b>
-          </div>
-          <div class="au-mock-row">
-            <span>Register</span>
-            <div class="au-bar"><i style="--w:88%; --d:.15s"></i></div>
-            <b>88%</b>
-          </div>
-          <div class="au-mock-row">
-            <span>Cart</span>
-            <div class="au-bar"><i style="--w:72%; --d:.3s"></i></div>
-            <b>72%</b>
-          </div>
-        </div>
+  <main class="au-center">
+    <div class="au-card">
+      <div class="au-card-head">
+        <h1>Sign in</h1>
+        <p>Use your QAHives account to continue.</p>
       </div>
-    </aside>
 
-    <main class="au-main">
-      <div class="au-card{{ ' is-shake' if error else '' }}">
-        <div class="au-card-head">
-          <span class="au-logo-mark is-small"><i class="bi bi-hexagon-fill"></i></span>
-          <h1>Welcome back</h1>
-          <p>Sign in to your account to continue.</p>
+      {% if error %}
+      <div class="au-alert is-error" role="alert"><i class="bi bi-exclamation-circle"></i><span>{{ error }}</span></div>
+      {% elif notice %}
+      <div class="au-alert is-info" role="status"><i class="bi bi-info-circle"></i><span>{{ notice }}</span></div>
+      {% endif %}
+
+      <form id="loginForm" class="au-form" method="post" action="/login" novalidate>
+        <input type="hidden" name="next" value="{{ next_url }}">
+
+        <div class="au-field">
+          <label for="identifier">Username or email</label>
+          <div class="au-input">
+            <i class="bi bi-person"></i>
+            <input id="identifier" name="identifier" type="text" value="{{ identifier }}" placeholder="admin" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+          </div>
         </div>
 
-        {% if notice %}
-        <div class="au-alert is-info" role="status"><i class="bi bi-info-circle"></i><span>{{ notice }}</span></div>
-        {% endif %}
-        {% if error %}
-        <div class="au-alert is-error" role="alert"><i class="bi bi-exclamation-octagon"></i><span>{{ error }}</span></div>
-        {% endif %}
-
-        <form class="au-form" method="post" action="/login" id="loginForm" novalidate>
-          <input type="hidden" name="next" value="{{ next_url }}">
-
-          <div class="au-field{{ ' has-error' if error else '' }}">
-            <label for="identifier">Username or email</label>
-            <div class="au-input">
-              <i class="bi bi-person"></i>
-              <input id="identifier" name="identifier" type="text" value="{{ identifier }}" placeholder="you@company.com" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
-            </div>
+        <div class="au-field">
+          <label for="password">Password</label>
+          <div class="au-input">
+            <i class="bi bi-lock"></i>
+            <input id="password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+            <button class="au-eye" type="button" data-toggle aria-label="Show password"><i class="bi bi-eye"></i></button>
           </div>
+          <div class="au-caps" data-caps hidden><i class="bi bi-capslock"></i> Caps Lock is on</div>
+        </div>
 
-          <div class="au-field{{ ' has-error' if error else '' }}">
-            <label for="password">Password</label>
-            <div class="au-input">
-              <i class="bi bi-lock"></i>
-              <input id="password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
-              <button class="au-eye" type="button" data-toggle="password" aria-label="Show password"><i class="bi bi-eye"></i></button>
-            </div>
-            <div class="au-caps" data-caps hidden><i class="bi bi-capslock"></i> Caps Lock is on</div>
-          </div>
+        <label class="au-check">
+          <input type="checkbox" name="remember" value="1">
+          <span class="au-box"></span>
+          <em>Keep me signed in for 30 days</em>
+        </label>
 
-          <label class="au-check">
-            <input type="checkbox" name="remember" value="1">
-            <span class="au-box"></span>
-            <em>Keep me signed in for 30 days</em>
-          </label>
+        <button class="au-submit" type="submit">
+          <span class="au-submit-label">Sign in</span>
+          <span class="au-spinner"></span>
+        </button>
+      </form>
 
-          <button class="au-submit" type="submit">
-            <span class="au-submit-label">Sign in</span>
-            <span class="au-spinner" aria-hidden="true"></span>
-          </button>
-        </form>
+      <p class="au-help"><i class="bi bi-shield-lock"></i> Need access? Ask your administrator.</p>
+    </div>
+  </main>
 
-        <p class="au-help"><i class="bi bi-shield-lock"></i> Need access? Ask your administrator to create an account.</p>
-      </div>
-    </main>
-  </div>
+  <footer class="au-footer">
+    <span>QAHives · by SupportHives</span>
+    <span>Playwright · pytest · FastAPI</span>
+  </footer>
+
   <script src="/static/js/auth.js" defer></script>
 </body>
 </html>

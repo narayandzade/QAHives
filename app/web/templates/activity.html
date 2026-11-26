@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Activity · QAHives{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Activity</h1>
+    <p class="page-sub">{% if me.is_admin %}Who did what across QAHives.{% else %}Your recent actions.{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    <span class="stat-pill"><span class="dot dot-dark"></span> <strong>{{ total }}</strong> events</span>
+  </div>
+</div>
+
+<div class="card data-card">
+  <form method="get" action="/activity" class="d-flex flex-wrap align-items-center gap-2 p-3 border-bottom">
+    {% if me.is_admin %}
+    <select name="user_id" class="form-select form-select-sm w-auto">
+      <option value="">All users</option>
+      {% for p in people %}<option value="{{ p.id }}" {% if filters.user_id == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select name="action" class="form-select form-select-sm w-auto">
+      <option value="">All actions</option>
+      {% for key, label in actions.items() %}<option value="{{ key }}" {% if filters.action == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <select name="project_id" class="form-select form-select-sm w-auto">
+      <option value="">All projects</option>
+      {% for pid, name in projects %}<option value="{{ pid }}" {% if filters.project_id == pid %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-sm btn-primary" type="submit">Filter</button>
+    <a class="btn btn-sm btn-outline-secondary" href="/activity">Reset</a>
+  </form>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr><th>When</th><th>User</th><th>Action</th><th>Target</th><th>Project</th><th>Details</th><th>IP</th></tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="text-nowrap" title="{{ r.when }}">{{ r.ago }}</td>
+          <td class="name-cell">{{ r.actor }}</td>
+          <td><span class="badge text-bg-{{ r.tone }}">{{ r.label }}</span></td>
+          <td>{% if r.href %}<a href="{{ r.href }}">{{ r.entity }}</a>{% else %}{{ r.entity }}{% endif %}</td>
+          <td>{{ r.project or "—" }}</td>
+          <td><span class="cell-clamp text-muted">{{ r.summary or "—" }}</span></td>
+          <td><code>{{ r.ip or "—" }}</code></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty-row"><i class="bi bi-clock-history"></i>No activity yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pages > 1 %}
+  <div class="d-flex align-items-center justify-content-between p-3 border-top">
+    <span class="text-muted">Page {{ page }} of {{ pages }}</span>
+    <div class="action-group">
+      {% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="/activity?{{ qs }}{% if qs %}&{% endif %}page={{ page - 1 }}">Previous</a>{% endif %}
+      {% if page < pages %}<a class="btn btn-sm btn-outline-secondary" href="/activity?{{ qs }}{% if qs %}&{% endif %}page={{ page + 1 }}">Next</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

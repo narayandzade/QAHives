@@ -1,4 +1,7 @@
 (function () {
+  if (window.__qaAuthReady) return;
+  window.__qaAuthReady = true;
+
   function ready(fn) {
     if (document.readyState !== "loading") fn();
     else document.addEventListener("DOMContentLoaded", fn);
@@ -77,28 +80,31 @@
   }
 
   function initMenu() {
-    var root = document.querySelector("[data-am]");
-    if (!root) return;
-    var toggle = root.querySelector("[data-am-toggle]");
-    var menu = root.querySelector("[data-am-menu]");
+    document.querySelectorAll("[data-am]").forEach(function (root) {
+      if (root.dataset.amBound) return;
+      root.dataset.amBound = "1";
+      var toggle = root.querySelector("[data-am-toggle]");
+      var menu = root.querySelector("[data-am-menu]");
+      if (!toggle || !menu) return;
 
-    function set(open) {
-      menu.hidden = !open;
-      toggle.setAttribute("aria-expanded", open ? "true" : "false");
-    }
-
-    toggle.addEventListener("click", function (e) {
-      e.stopPropagation();
-      set(menu.hidden);
-    });
-    document.addEventListener("click", function (e) {
-      if (!root.contains(e.target)) set(false);
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && !menu.hidden) {
-        set(false);
-        toggle.focus();
+      function set(open) {
+        menu.hidden = !open;
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
       }
+
+      toggle.addEventListener("click", function (e) {
+        e.stopPropagation();
+        set(menu.hidden);
+      });
+      document.addEventListener("click", function (e) {
+        if (!root.contains(e.target)) set(false);
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && !menu.hidden) {
+          set(false);
+          toggle.focus();
+        }
+      });
     });
   }
 

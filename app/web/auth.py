@@ -10,6 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.db import Base, get_db
 from app.core.security import password_stamp, sign, unsign
 from app.models.user import User
+from app.services import activity
 from app.services import auth as svc
 from app.web.templating import templates
 
@@ -150,15 +151,24 @@ def login(
             error="Enter your username or email and your password.",
         )
     user, error = svc.authenticate(db, identifier, password)
-    if error:
+    if error or user is None:
+        activity.record(
+            request,
+            "auth.login_failed",
+            "user",
+            actor_name=identifier.strip()[:120] or "unknown",
+            reason=error,
+        )
         return render_login(request, 401, identifier=identifier, next_url=next_url, error=error)
+    activity.record(request, "auth.login", "user", user.id, actor=user)
     response = RedirectResponse(safe_next(next), status_code=303)
     set_session(response, request, user, bool(remember))
     return response
 
 
 @router.post("/logout")
-def logout():
+def logout(request: Request):
+    activity.record(request, "auth.logout", "user", getattr(getattr(request.state, "user", None), "id", None))
     response = RedirectResponse("/login?notice=signed_out", status_code=303)
     response.delete_cookie(COOKIE, path="/")
     return response
@@ -175,9 +185,11 @@ def prepare():
 
 
 def install(app):
+    from app.web.activity import router as activity_router
     from app.web.users import router as users_router
 
     prepare()
     app.add_middleware(AuthMiddleware)
     app.include_router(router)
     app.include_router(users_router)
+    app.include_router(activity_router)

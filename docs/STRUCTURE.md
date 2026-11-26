@@ -1,8 +1,12 @@
 # Project structure: QAHives
 
-Generated 2026-11-26 16:49 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-11-26 18:09 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
-Summary: 75 files, 51 python files (10708 lines), 11 html, 5 css, 1 js.
+Summary: 93 files, 61 python files (11877 lines), 17 html, 6 css, 2 js.
+
+## Dependencies
+
+`alembic`, `cryptography`, `fastapi`, `httpx`, `jinja2`, `openpyxl`, `pydantic-settings`, `pymysql`, `python-docx`, `python-multipart`, `reportlab`, `sqlalchemy`, `uvicorn`
 
 ## Entry points
 
@@ -23,7 +27,9 @@ Summary: 75 files, 51 python files (10708 lines), 11 html, 5 css, 1 js.
 QAHives/
 ├── alembic/
 │   ├── versions/
-│   │   └── a1f4c9d2b7e0_add_run_remark.py  — functions: has_column, upgrade, downgrade
+│   │   ├── a1f4c9d2b7e0_add_run_remark.py  — functions: has_column, upgrade, downgrade
+│   │   ├── c7d2e91f4b3a_add_users.py  — functions: has_table, upgrade, downgrade
+│   │   └── cca1c3ee4092_add_activity_log.py  — functions: has_table, upgrade, downgrade
 │   ├── env.py  — functions: run_migrations_offline, run_migrations_online
 │   ├── README
 │   └── script.py.mako  — 28 lines
@@ -35,20 +41,25 @@ QAHives/
 │   │   ├── config.py  — classes: Settings; functions: get_settings
 │   │   ├── credentials.py  — functions: get_login
 │   │   ├── db.py  — classes: Base; functions: get_db
+│   │   ├── security.py  — functions: load_key, hash_password, verify_password, password_stamp, sign, unsign
 │   │   └── seed.py  — functions: seed_test_cases
 │   ├── models/
 │   │   ├── __init__.py
+│   │   ├── activity.py  — classes: Activity; functions: utcnow
 │   │   ├── project.py  — classes: Project
 │   │   ├── project_test.py  — classes: ProjectTest
 │   │   ├── run.py  — classes: Run, RunResult
 │   │   ├── setting.py  — classes: Setting
-│   │   └── test_case.py  — classes: TestCase
+│   │   ├── test_case.py  — classes: TestCase
+│   │   └── user.py  — classes: User
 │   ├── schemas/
 │   │   ├── __init__.py
 │   │   ├── pointers.py  — classes: Case, Snapshot, _SetView, _MapView; functions: is_pointer, group_of, snapshot, cases, case, feature_for +3
 │   │   └── site.py  — classes: MailConfig, CaptchaConfig, CaptchaKeys, PaymentConfig, TestUserConfig, LoginEnv +1; functions: config_template
 │   ├── services/
 │   │   ├── __init__.py
+│   │   ├── activity.py  — functions: who, client_ip, dump, record, href, row +4
+│   │   ├── auth.py  — classes: Identity; functions: dotenv_data, env_value, now, initials_of, identity, clean +12
 │   │   ├── discover.py  — Auto-discover page paths, form selectors, captcha and the shop flow of a site and store them in the DB.
 │   │   ├── discover_flow.py  — Walk a site's shop flow and report its route chain: product, cart, checkout, payment.
 │   │   ├── export.py  — functions: clip, status_hex, summary_pairs, result_cells, group_cells, finding_cells +7
@@ -63,32 +74,43 @@ QAHives/
 │   ├── web/
 │   │   ├── static/
 │   │   │   ├── css/
+│   │   │   │   ├── auth.css  — 522 lines
 │   │   │   │   ├── dashboard.css  — 451 lines
 │   │   │   │   ├── main.css  — 483 lines
 │   │   │   │   ├── run_detail.css  — 363 lines
 │   │   │   │   ├── run_live.css  — 466 lines
 │   │   │   │   └── ui.css  — 183 lines
 │   │   │   └── js/
+│   │   │       ├── auth.js  — 163 lines
 │   │   │       └── ui.js  — 172 lines
 │   │   ├── templates/
+│   │   │   ├── _account_menu.html  — standalone page
+│   │   │   ├── activity.html  — extends base.html; blocks: title, content
 │   │   │   ├── base.html  — standalone page; blocks: title, head, content, scripts
 │   │   │   ├── dashboard.html  — extends base.html; blocks: title, head, content
 │   │   │   ├── email_report.html  — standalone page
+│   │   │   ├── login.html  — standalone page; title: Sign in · QAHives
 │   │   │   ├── project_form.html  — extends base.html; blocks: title, content
 │   │   │   ├── projects.html  — extends base.html; blocks: title, content
 │   │   │   ├── run_detail.html  — extends base.html; blocks: title, content
 │   │   │   ├── run_live.html  — standalone page
 │   │   │   ├── runs.html  — extends base.html; blocks: title, content
 │   │   │   ├── settings.html  — extends base.html; blocks: title, content
+│   │   │   ├── test_history.html  — extends base.html; blocks: title, content
 │   │   │   ├── testcases.html  — extends base.html; blocks: title, content
-│   │   │   └── testcases_form.html  — extends base.html; blocks: title, content
+│   │   │   ├── testcases_form.html  — extends base.html; blocks: title, content
+│   │   │   ├── user_form.html  — extends base.html; blocks: title, head, content
+│   │   │   └── users.html  — extends base.html; blocks: title, head, content
 │   │   ├── __init__.py
+│   │   ├── activity.py  — functions: current, activity_page, test_history_page
+│   │   ├── auth.py  — classes: AuthMiddleware; functions: safe_next, is_secure, set_session, identity_from_cookie, same_origin, wants_json +7
 │   │   ├── projects.py  — functions: get_project_or_404, back, visible_config, pointer_states, testcases_groups, validate +8
 │   │   ├── routes.py  — functions: ago, duration, host_of, percent, pass_tone, run_row +2
 │   │   ├── runs.py  — functions: get_run_or_404, finished_report, notify, wants_json, page_url, result_rows +10
 │   │   ├── settings.py  — functions: settings_page, save_settings
 │   │   ├── templating.py
-│   │   └── testcases.py  — functions: get_case_or_404, back, validate, validate_new, delete_blocker, render_list +8
+│   │   ├── testcases.py  — functions: get_case_or_404, back, validate, validate_new, delete_blocker, render_list +8
+│   │   └── users.py  — functions: admin_only, back, render_form, list_users, new_user_form, create_user +4
 │   ├── __init__.py
 │   └── main.py  — functions: lifespan, health
 ├── docs/
@@ -115,7 +137,7 @@ QAHives/
 ├── alembic.ini  — 149 lines
 ├── CLAUDE.md  — 35 lines
 ├── generate_structure.py  — classes: Project; functions: keep_dir, keep_file, iter_files, read, trim, call_name +5
-├── pyproject.toml  — 36 lines
+├── pyproject.toml  — 37 lines
 └── README.md  — 101 lines
 ```
 
@@ -124,6 +146,11 @@ QAHives/
 | Method | Path | Handler | File |
 |---|---|---|---|
 | GET | `/health` | `health` | `app/main.py` |
+| GET | `/activity` | `activity_page` | `app/web/activity.py` |
+| GET | `/activity/tests/{case_id}` | `test_history_page` | `app/web/activity.py` |
+| GET | `/login` | `login_page` | `app/web/auth.py` |
+| POST | `/login` | `login` | `app/web/auth.py` |
+| POST | `/logout` | `logout` | `app/web/auth.py` |
 | GET | `/projects` | `list_projects` | `app/web/projects.py` |
 | GET | `/projects/new` | `new_project_form` | `app/web/projects.py` |
 | POST | `/projects/new` | `create_project` | `app/web/projects.py` |
@@ -151,47 +178,66 @@ QAHives/
 | GET | `/testcases/{case_id}/edit` | `edit_case_form` | `app/web/testcases.py` |
 | POST | `/testcases/{case_id}/edit` | `update_case` | `app/web/testcases.py` |
 | POST | `/testcases/{case_id}/toggle` | `toggle_case` | `app/web/testcases.py` |
+| GET | `/users` | `list_users` | `app/web/users.py` |
+| GET | `/users/new` | `new_user_form` | `app/web/users.py` |
+| POST | `/users/new` | `create_user` | `app/web/users.py` |
+| POST | `/users/{user_id}/delete` | `delete_user` | `app/web/users.py` |
+| GET | `/users/{user_id}/edit` | `edit_user_form` | `app/web/users.py` |
+| POST | `/users/{user_id}/edit` | `update_user` | `app/web/users.py` |
+| POST | `/users/{user_id}/toggle` | `toggle_user` | `app/web/users.py` |
 
 ## Database models
 
 | Table | Class | File | Columns |
 |---|---|---|---|
+| `activity_log` | `Activity` | `app/models/activity.py` | id, user_id, actor, action, entity_type, entity_id, project_id, detail, ip, created_at |
 | `project_tests` | `ProjectTest` | `app/models/project_test.py` | project_id, test_case_id, applicable, status, last_result, last_run_at, notes |
 | `projects` | `Project` | `app/models/project.py` | id, slug, name, stack, env, base_url, config, is_active, created_at |
 | `run_results` | `RunResult` | `app/models/run.py` | id, run_id, test_case_id, browser, status, duration_ms, error_message |
 | `runs` | `Run` | `app/models/run.py` | id, project_id, trigger_type, scope, status, queued_at, started_at, finished_at, summary, log, remark |
 | `settings` | `Setting` | `app/models/setting.py` | key, value |
 | `test_cases` | `TestCase` | `app/models/test_case.py` | id, code, group_code, title, expected, priority, is_active |
+| `users` | `User` | `app/models/user.py` | id, username, email, full_name, password_hash, role, is_active, failed_attempts, locked_until, last_login_at, created_at |
 
 ## Templates
 
 | Template | Notes |
 |---|---|
+| `app/web/templates/_account_menu.html` | standalone page |
+| `app/web/templates/activity.html` | extends base.html; blocks: title, content |
 | `app/web/templates/base.html` | standalone page; blocks: title, head, content, scripts |
 | `app/web/templates/dashboard.html` | extends base.html; blocks: title, head, content |
 | `app/web/templates/email_report.html` | standalone page |
+| `app/web/templates/login.html` | standalone page; title: Sign in · QAHives |
 | `app/web/templates/project_form.html` | extends base.html; blocks: title, content |
 | `app/web/templates/projects.html` | extends base.html; blocks: title, content |
 | `app/web/templates/run_detail.html` | extends base.html; blocks: title, content |
 | `app/web/templates/run_live.html` | standalone page |
 | `app/web/templates/runs.html` | extends base.html; blocks: title, content |
 | `app/web/templates/settings.html` | extends base.html; blocks: title, content |
+| `app/web/templates/test_history.html` | extends base.html; blocks: title, content |
 | `app/web/templates/testcases.html` | extends base.html; blocks: title, content |
 | `app/web/templates/testcases_form.html` | extends base.html; blocks: title, content |
+| `app/web/templates/user_form.html` | extends base.html; blocks: title, head, content |
+| `app/web/templates/users.html` | extends base.html; blocks: title, head, content |
 
 ## Static assets
 
+- `app/web/static/css/auth.css`
 - `app/web/static/css/dashboard.css`
 - `app/web/static/css/main.css`
 - `app/web/static/css/run_detail.css`
 - `app/web/static/css/run_live.css`
 - `app/web/static/css/ui.css`
+- `app/web/static/js/auth.js`
 - `app/web/static/js/ui.js`
 
 ## Tests
 
 | File | Pointer | Test |
 |---|---|---|
+| `app/services/activity.py` | - | `test_history` |
+| `app/web/activity.py` | - | `test_history_page` |
 | `tests/suite/auth/test_login.py` | LOG-01 | `test_login_page_loads` |
 | `tests/suite/auth/test_login.py` | LOG-02 | `test_login_valid_user` |
 | `tests/suite/auth/test_login.py` | LOG-03 | `test_login_wrong_password` |
@@ -268,6 +314,7 @@ QAHives/
 | `QA_NEW_ACCOUNT_PASSWORD` | `tests/helpers/mailbox.py` |
 | `QA_PROJECT_JSON` | `tests/conftest.py`, `tests/helpers/shop.py` |
 | `QA_RUN_DIR` | `tests/plugins/qa_reporter.py` |
+| `QA_SECRET_KEY` | `app/core/security.py` |
 | `QA_TEST_EMAIL` | `tests/helpers/mailbox.py`, `tests/suite/auth/test_register.py` |
 | `QA_USER_EMAIL` | `tests/conftest.py`, `tests/helpers/shop.py` |
 | `QA_USER_PASSWORD` | `tests/conftest.py`, `tests/helpers/shop.py` |
@@ -276,17 +323,23 @@ QAHives/
 
 - `alembic/env.py` → `alembic`, `app.core.config`, `app.core.db`, `app.models`
 - `alembic/versions/a1f4c9d2b7e0_add_run_remark.py` → `alembic`
+- `alembic/versions/c7d2e91f4b3a_add_users.py` → `alembic`
+- `alembic/versions/cca1c3ee4092_add_activity_log.py` → `alembic`
 - `app/core/db.py` → `app.core.config`
 - `app/core/seed.py` → `app.models`, `app.schemas.pointers`
-- `app/main.py` → `app.core.db`, `app.core.seed`, `app.services.worker`, `app.web`, `app.web.routes`
-- `app/models/__init__.py` → `app.models.project`, `app.models.project_test`, `app.models.run`, `app.models.setting`, `app.models.test_case`
+- `app/main.py` → `app.core.db`, `app.core.seed`, `app.services.worker`, `app.web`, `app.web.auth`, `app.web.routes`
+- `app/models/__init__.py` → `app.models.activity`, `app.models.project`, `app.models.project_test`, `app.models.run`, `app.models.setting`, `app.models.test_case`, `app.models.user`
+- `app/models/activity.py` → `app.core.db`
 - `app/models/project.py` → `app.core.db`
 - `app/models/project_test.py` → `app.core.db`
 - `app/models/run.py` → `app.core.db`
 - `app/models/setting.py` → `app.core.db`
 - `app/models/test_case.py` → `app.core.db`
+- `app/models/user.py` → `app.core.db`
 - `app/schemas/pointers.py` → `app.core.db`, `app.models`
 - `app/schemas/site.py` → `app.schemas.pointers`
+- `app/services/activity.py` → `app.core.db`, `app.models.activity`, `app.models.project`, `app.models.run`, `app.services`
+- `app/services/auth.py` → `app.core.security`, `app.models.user`
 - `app/services/discover.py` → `app.core.db`, `app.models.project`, `app.schemas.site`, `app.services.discover_flow`
 - `app/services/export.py` → `app.services.report`
 - `app/services/mailer.py` → `app.services`, `app.services.report`, `app.services.settings`
@@ -297,11 +350,14 @@ QAHives/
 - `app/services/site_config.py` → `app.core.db`, `app.models`, `app.schemas.site`
 - `app/services/site_sync.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.schemas.site`, `app.services`, `app.services.site_config`
 - `app/services/worker.py` → `app.core.db`, `app.models`, `app.services`, `app.services.runner`, `app.services.site_config`
+- `app/web/activity.py` → `app.core.db`, `app.models.test_case`, `app.models.user`, `app.services`, `app.web.templating`
+- `app/web/auth.py` → `app.core.db`, `app.core.security`, `app.models.user`, `app.services`, `app.web.activity`, `app.web.templating`, `app.web.users`
 - `app/web/projects.py` → `app.core.db`, `app.models`, `app.schemas.site`, `app.services.site_config`, `app.services.site_sync`, `app.services.worker`, `app.web.templating`
 - `app/web/routes.py` → `app.core.db`, `app.models`, `app.services`, `app.web.templating`
 - `app/web/runs.py` → `app.core.db`, `app.models`, `app.services`, `app.services.report`, `app.services.site_config`, `app.services.worker`, `app.web.templating`
 - `app/web/settings.py` → `app.core.db`, `app.services`, `app.web.templating`
 - `app/web/testcases.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.web.templating`
+- `app/web/users.py` → `app.core.db`, `app.models.user`, `app.services`, `app.web.templating`
 - `tests/suite/auth/test_register.py` → `tests.helpers.mailbox`
 - `tests/suite/contact/test_contact_form.py` → `tests.helpers.mailbox`
 - `tests/suite/product/test_cart.py` → `tests.helpers.shop`
