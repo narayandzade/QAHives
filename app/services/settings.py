@@ -74,7 +74,9 @@ def grouped(db: Session) -> list:
     ]
 
 
-def save(db: Session, form) -> None:
+def save(db: Session, form) -> list[str]:
+    """Persist the form and return the keys whose value actually changed."""
+    changed: list[str] = []
     for f in FIELDS:
         value = str(form.get(f["key"], "")).strip()
         if f["type"] == "password" and not value:
@@ -82,9 +84,13 @@ def save(db: Session, form) -> None:
         row = db.get(Setting, f["key"])
         if row is None:
             db.add(Setting(key=f["key"], value=value))
-        else:
+            if value:
+                changed.append(f["key"])
+        elif (row.value or "") != value:
             row.value = value
+            changed.append(f["key"])
     db.commit()
+    return changed
 
 
 def common_env(db: Session) -> dict:

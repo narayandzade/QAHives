@@ -19,6 +19,7 @@ from app.schemas.pointers import (
     is_pointer,
 )
 from app.schemas.site import FEATURE_PATHS
+from app.services import activity
 from app.services import discover as discovery
 from app.services import settings as settings_service
 from app.services.site_config import ensure_register, site_errors
@@ -283,9 +284,31 @@ def run_once(project_id: int, rediscover: bool, reset: bool, new: bool) -> None:
         project = db.get(Project, project_id)
         if project is None:
             return
-        apply_sync(db, project, result, reset=reset, new=new)
+        sync = apply_sync(db, project, result, reset=reset, new=new)
     if failure:
         set_state(project_id, status="failed", message=failure)
+        activity.record(
+            None,
+            "project.scan_failed",
+            "project",
+            project_id,
+            project_id=project_id,
+            actor_name="system",
+            reason=activity.clip(failure, 200),
+        )
+    elif rediscover:
+        activity.record(
+            None,
+            "project.scanned",
+            "project",
+            project_id,
+            project_id=project_id,
+            actor_name="system",
+            status=sync["status"],
+            pages=", ".join(sorted((result or {}).get("paths", {}))) or "none",
+            blocked=sync["blocked"],
+            errors=len(sync["errors"]),
+        )
 
 
 def sync_project(project_id: int, rediscover: bool = True, reset: bool = False, new: bool = False) -> None:
@@ -301,6 +324,15 @@ def sync_project(project_id: int, rediscover: bool = True, reset: bool = False, 
             run_once(project_id, **options)
         except Exception as exc:
             set_state(project_id, status="failed", message=f"Sync failed: {type(exc).__name__}: {exc}")
+            activity.record(
+                None,
+                "project.scan_failed",
+                "project",
+                project_id,
+                project_id=project_id,
+                actor_name="system",
+                reason=activity.clip(f"{type(exc).__name__}: {exc}", 200),
+            )
         with _guard:
             options = _pending.pop(project_id, None)
             if options is None:

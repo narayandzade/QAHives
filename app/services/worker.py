@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import SessionLocal
 from app.models import Project, ProjectTest, Run, RunResult, TestCase
+from app.services import activity
 from app.services import settings as settings_service
 from app.services.runner import ROOT, credentials_env, pytest_command
 from app.services.site_config import SiteInvalidError, run_payload
@@ -21,6 +22,7 @@ RUNS_ROOT = ROOT / "artifacts" / "runs"
 POLL_SECONDS = 2
 RUN_TIMEOUT_SECONDS = 1800
 OUTCOME_ORDER = ["error", "failed", "passed", "skipped"]
+SUMMARY_KEYS = ("total", "passed", "failed", "error", "skipped", "p0_failed")
 
 logger = logging.getLogger("mastermind.worker")
 
@@ -98,21 +100,57 @@ def claim_next(db: Session) -> Run | None:
     return db.get(Run, run_id)
 
 
+def log_finish(run_id, project_id, started, finished, status, summary, log) -> None:
+    summary = summary or {}
+    detail = {key: summary[key] for key in SUMMARY_KEYS if key in summary}
+    detail["status"] = status
+    if started and finished:
+        detail["duration_s"] = round((finished - started).total_seconds())
+    if status == "error":
+        errors = summary.get("errors")
+        text = (log or "").strip()
+        if errors:
+            detail["reason"] = activity.clip(errors[0])
+        elif text and len(text) <= 300:
+            detail["reason"] = activity.clip(text.splitlines()[0])
+        elif "exit_code" in summary:
+            detail["reason"] = f"exit code {summary['exit_code']}"
+    action = "run.failed" if status == "error" else "run.finished"
+    activity.record(None, action, "run", run_id, project_id=project_id, actor_name="system", **detail)
+
+
 def finish(db: Session, run: Run, status: str, summary: dict, log: str | None = None) -> None:
+    run_id, project_id, started = run.id, run.project_id, run.started_at
+    finished = datetime.now()
     run.status = status
-    run.finished_at = datetime.now()
+    run.finished_at = finished
     run.summary = summary
     run.log = log
     db.commit()
+    log_finish(run_id, project_id, started, finished, status, summary, log)
 
 
 def fail_stale_runs(db: Session) -> None:
+    stale = db.execute(select(Run.id, Run.project_id).where(Run.status == "running")).all()
+    if not stale:
+        return
     db.execute(
         update(Run)
-        .where(Run.status == "running")
+        .where(Run.id.in_([run_id for run_id, _ in stale]), Run.status == "running")
         .values(status="error", finished_at=datetime.now(), log="Interrupted by a restart")
     )
     db.commit()
+    for run_id, project_id in stale:
+        activity.record(
+            None,
+            "run.failed",
+            "run",
+            run_id,
+            project_id=project_id,
+            actor_name="system",
+            status="error",
+            reason="Interrupted by a restart",
+        )
 
 
 def reset_run(db: Session, run: Run, directory: Path) -> None:

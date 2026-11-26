@@ -9,6 +9,7 @@ from app.core.db import get_db
 from app.models import GROUP_TITLES, PRIORITIES, ProjectTest, RunResult, TestCase
 from app.schemas.pointers import cases as suite_cases
 from app.schemas.pointers import group_of, is_pointer
+from app.services import activity
 from app.web.templating import templates
 
 router = APIRouter(prefix="/testcases", include_in_schema=False)
@@ -129,16 +130,24 @@ def create_case(
     if errors:
         values = {"code": code, "priority": priority, "title": title, "expected": expected}
         return render_form(request, None, values, errors, status_code=422)
-    db.add(
-        TestCase(
-            code=cleaned["code"],
-            group_code=group_of(cleaned["code"]),
-            title=cleaned["title"],
-            expected=cleaned["expected"],
-            priority=cleaned["priority"],
-        )
+    case = TestCase(
+        code=cleaned["code"],
+        group_code=group_of(cleaned["code"]),
+        title=cleaned["title"],
+        expected=cleaned["expected"],
+        priority=cleaned["priority"],
     )
+    db.add(case)
     db.commit()
+    activity.record(
+        request,
+        "testcase.created",
+        "testcase",
+        case.id,
+        code=case.code,
+        priority=case.priority,
+        title=activity.clip(case.title),
+    )
     return back(f"{cleaned['code']} added.")
 
 
@@ -161,17 +170,24 @@ def update_case(
     cleaned, errors = validate(title, expected)
     if errors:
         return render_form(request, case, {"title": title, "expected": expected}, errors, status_code=422)
+    before = {"title": case.title, "expected": case.expected}
     case.title = cleaned["title"]
     case.expected = cleaned["expected"]
     db.commit()
+    detail = activity.changes(before, cleaned)
+    if detail:
+        activity.record(request, "testcase.updated", "testcase", case.id, code=case.code, **detail)
     return back(f"{case.code} saved.")
 
 
 @router.post("/{case_id}/toggle")
-def toggle_case(case_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
+def toggle_case(request: Request, case_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
     case = get_case_or_404(db, case_id)
     case.is_active = not case.is_active
     db.commit()
+    activity.record(
+        request, "testcase.toggled", "testcase", case.id, code=case.code, active=bool(case.is_active)
+    )
     return back(f"{case.code} {'activated' if case.is_active else 'deactivated'}.")
 
 
@@ -182,7 +198,9 @@ def delete_case(request: Request, case_id: int, db: Session = Depends(get_db)):
     if error:
         return render_list(request, db, error=error, status_code=409)
     code = case.code
+    title = case.title
     db.execute(delete(ProjectTest).where(ProjectTest.test_case_id == case.id))
     db.delete(case)
     db.commit()
+    activity.record(request, "testcase.deleted", "testcase", case_id, code=code, title=activity.clip(title))
     return back(f"{code} deleted.")

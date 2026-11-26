@@ -1,3 +1,4 @@
+from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.models.user import User
+from app.services import activity
 from app.services import auth as svc
 from app.web.templating import templates
 
@@ -41,13 +43,14 @@ def back(**params):
 
 
 def render_form(request, me, target, values, errors, status=200):
+    account: Any = target
     context = {
         "request": request,
         "me": me,
         "target": target,
         "values": values,
         "errors": errors,
-        "self_edit": bool(target and target.id == me.id),
+        "self_edit": bool(account is not None and account.id == me.id),
     }
     return templates.TemplateResponse(request, "user_form.html", context, status_code=status)
 
@@ -120,7 +123,17 @@ def create_user(
     errors = svc.validate(db, values, password, confirm, require_password=True)
     if errors:
         return render_form(request, me, None, values, errors, 400)
-    svc.create_user(db, values, password)
+    user = svc.create_user(db, values, password)
+    activity.record(
+        request,
+        "user.created",
+        "user",
+        user.id,
+        target=values["username"],
+        email=values["email"],
+        role=values["role"],
+        active=values["is_active"],
+    )
     return back(notice="created")
 
 
@@ -129,12 +142,13 @@ def edit_user_form(user_id: int, request: Request, me=Depends(admin_only), db: S
     target = db.get(User, user_id)
     if target is None:
         return back(error="missing")
+    account: Any = target
     values = {
-        "full_name": target.full_name,
-        "username": target.username,
-        "email": target.email,
-        "role": target.role,
-        "is_active": target.is_active,
+        "full_name": account.full_name,
+        "username": account.username,
+        "email": account.email,
+        "role": account.role,
+        "is_active": bool(account.is_active),
     }
     return render_form(request, me, target, values, {})
 
@@ -156,45 +170,64 @@ def update_user(
     target = db.get(User, user_id)
     if target is None:
         return back(error="missing")
+    account: Any = target
     values = svc.clean(
         {"full_name": full_name, "username": username, "email": email, "role": role, "is_active": is_active}
     )
-    if target.id == me.id:
-        values["role"] = target.role
-        values["is_active"] = target.is_active
+    if account.id == me.id:
+        values["role"] = account.role
+        values["is_active"] = bool(account.is_active)
     errors = svc.validate(db, values, password, confirm, target=target)
-    losing_admin = target.role == "admin" and target.is_active and (values["role"] != "admin" or not values["is_active"])
+    currently_active_admin = account.role == "admin" and bool(account.is_active)
+    losing_admin = currently_active_admin and (values["role"] != "admin" or not values["is_active"])
     if losing_admin and svc.active_admins(db) <= 1:
         errors["role"] = "At least one active administrator is required."
     if errors:
         return render_form(request, me, target, values, errors, 400)
+    before = {
+        "full_name": account.full_name,
+        "username": account.username,
+        "email": account.email,
+        "role": account.role,
+        "is_active": bool(account.is_active),
+    }
     svc.update_user(db, target, values, password)
+    detail = activity.changes(before, values)
+    if password:
+        detail["password"] = "changed"
+    if detail:
+        activity.record(request, "user.updated", "user", user_id, target=values["username"], **detail)
     return back(notice="updated")
 
 
 @router.post("/{user_id}/toggle")
-def toggle_user(user_id: int, me=Depends(admin_only), db: Session = Depends(get_db)):
+def toggle_user(user_id: int, request: Request, me=Depends(admin_only), db: Session = Depends(get_db)):
     target = db.get(User, user_id)
     if target is None:
         return back(error="missing")
-    if target.id == me.id:
+    account: Any = target
+    if account.id == me.id:
         return back(error="self")
     if svc.would_remove_last_admin(db, target):
         return back(error="last_admin")
-    target.is_active = not target.is_active
-    db.commit()
-    return back(notice="enabled" if target.is_active else "disabled")
+    new_state = not bool(account.is_active)
+    svc.set_active(db, target, new_state)
+    activity.record(request, "user.toggled", "user", user_id, target=account.username, active=new_state)
+    return back(notice="enabled" if new_state else "disabled")
 
 
 @router.post("/{user_id}/delete")
-def delete_user(user_id: int, me=Depends(admin_only), db: Session = Depends(get_db)):
+def delete_user(user_id: int, request: Request, me=Depends(admin_only), db: Session = Depends(get_db)):
     target = db.get(User, user_id)
     if target is None:
         return back(error="missing")
-    if target.id == me.id:
+    account: Any = target
+    if account.id == me.id:
         return back(error="self")
     if svc.would_remove_last_admin(db, target):
         return back(error="last_admin")
+    username, email, role = account.username, account.email, account.role
     db.delete(target)
     db.commit()
+    activity.record(request, "user.deleted", "user", user_id, target=username, email=email, role=role)
     return back(notice="deleted")

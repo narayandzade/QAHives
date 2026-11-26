@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.models import ENVS, GROUP_TITLES, STACKS, Project, ProjectTest, Run, TestCase
 from app.schemas.site import config_template
+from app.services import activity
 from app.services.site_config import ensure_register, get_pointers, get_selected, set_pointers, site_errors
 from app.services.site_sync import queue_sync, user_edit_locks
 from app.services.worker import run_dir
@@ -19,6 +20,7 @@ from app.web.templating import templates
 router = APIRouter(prefix="/projects", include_in_schema=False)
 
 SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+TRACKED_FIELDS = ("slug", "name", "stack", "env", "base_url")
 
 
 def get_project_or_404(db: Session, project_id: int) -> Project:
@@ -218,6 +220,19 @@ def create_project(
     db.commit()
     set_pointers(db, project, selected)
     queue_sync(db, project, background, rediscover=True, new=True)
+    activity.record(
+        request,
+        "project.created",
+        "project",
+        project.id,
+        project_id=project.id,
+        name=project.name,
+        slug=project.slug,
+        stack=project.stack,
+        env=project.env,
+        base_url=project.base_url,
+        pointers=len(selected),
+    )
     return back(f"{project.name} added. The site scan has started.")
 
 
@@ -304,27 +319,58 @@ def update_project(
     for key, value in (project.config or {}).items():
         if key.startswith("_"):
             edited.setdefault(key, value)
+
+    before = {field: getattr(project, field) for field in TRACKED_FIELDS}
+    before_config = visible_config(project.config)
+    before_pointers = set(get_selected(db, project.id))
+
     base_url_changed = cleaned["base_url"] != project.base_url
     for field, value in cleaned.items():
         setattr(project, field, value)
     db.commit()
     set_pointers(db, project, selected)
     queue_sync(db, project, background, rediscover=bool(rescan) or base_url_changed, reset=base_url_changed)
+
+    detail = activity.changes(before, {field: cleaned[field] for field in TRACKED_FIELDS})
+    if visible_config(edited) != before_config:
+        detail["config"] = "changed"
+    added = sorted(set(selected) - before_pointers)
+    removed = sorted(before_pointers - set(selected))
+    if added:
+        detail["pointers_added"] = ", ".join(added)
+    if removed:
+        detail["pointers_removed"] = ", ".join(removed)
+    if rescan:
+        detail["rescan"] = True
+    if detail:
+        activity.record(
+            request, "project.updated", "project", project.id, project_id=project.id, target=project.name, **detail
+        )
     return back(f"{project.name} saved.")
 
 
 @router.post("/{project_id}/toggle")
-def toggle_project(project_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
+def toggle_project(request: Request, project_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
     project = get_project_or_404(db, project_id)
     project.is_active = not project.is_active
     db.commit()
+    activity.record(
+        request,
+        "project.toggled",
+        "project",
+        project.id,
+        project_id=project.id,
+        target=project.name,
+        active=bool(project.is_active),
+    )
     return back(f"{project.name} {'activated' if project.is_active else 'deactivated'}.")
 
 
 @router.post("/{project_id}/delete")
-def delete_project(project_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
+def delete_project(request: Request, project_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
     project = get_project_or_404(db, project_id)
     name = project.name
+    slug = project.slug
     active = db.scalar(
         select(Run.id).where(Run.project_id == project.id, Run.status.in_(("queued", "running"))).limit(1)
     )
@@ -335,4 +381,7 @@ def delete_project(project_id: int, db: Session = Depends(get_db)) -> RedirectRe
     db.commit()
     for run_id in run_ids:
         shutil.rmtree(run_dir(run_id), ignore_errors=True)
+    activity.record(
+        request, "project.deleted", "project", project_id, target=name, slug=slug, runs_removed=len(run_ids)
+    )
     return back(f"{name} deleted.")

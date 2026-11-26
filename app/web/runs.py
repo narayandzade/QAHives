@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.models import Project, Run, RunResult, TestCase
-from app.services import export, mailer
+from app.services import activity, export, mailer
 from app.services import settings as settings_service
 from app.services.report import Report, build_report
 from app.services.site_config import SiteInvalidError, ensure_register, run_payload
@@ -93,7 +93,7 @@ def result_rows(db: Session, run: Run) -> list[dict]:
 
 
 @router.post("/projects/{project_id}/run")
-def start_run(project_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
+def start_run(request: Request, project_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -115,22 +115,28 @@ def start_run(project_id: int, db: Session = Depends(get_db)) -> RedirectRespons
     db.flush()
     shutil.rmtree(run_dir(run.id), ignore_errors=True)
     db.commit()
+    activity.record(
+        request, "run.started", "run", run.id, project_id=project.id, project=project.name, trigger="manual"
+    )
     return notify(f"/runs/{run.id}", f"Run #{run.id} started for {project.name}.")
 
 
 @router.post("/runs/{run_id}/stop")
-def stop_run(run_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
+def stop_run(request: Request, run_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
     run = get_run_or_404(db, run_id)
     if run.status == "queued":
-        db.execute(
+        result = db.execute(
             update(Run)
             .where(Run.id == run_id, Run.status == "queued")
             .values(status="cancelled", finished_at=datetime.now(), log="Stopped by user", summary={"stopped": True})
         )
         db.commit()
         db.refresh(run)
+        if result.rowcount == 1:
+            activity.record(request, "run.stopped", "run", run_id, project_id=run.project_id, stage="queued")
     if run.status in ACTIVE:
         request_stop(run_id)
+        activity.record(request, "run.stopped", "run", run_id, project_id=run.project_id, stage="running")
         return notify(f"/runs/{run_id}", "Stop requested. The run will end shortly.", "warning")
     if run.status == "cancelled":
         return notify(f"/runs/{run_id}", "Run stopped.", "warning")
@@ -162,11 +168,12 @@ def run_detail(request: Request, run_id: int, db: Session = Depends(get_db)) -> 
 
 
 @router.get("/runs/{run_id}/export/{fmt}")
-def export_report(run_id: int, fmt: str, db: Session = Depends(get_db)) -> Response:
+def export_report(request: Request, run_id: int, fmt: str, db: Session = Depends(get_db)) -> Response:
     if fmt not in export.FORMATS:
         raise HTTPException(status_code=404, detail="Unknown report format")
     run = get_run_or_404(db, run_id)
     filename, media_type, data = export.render(finished_report(db, run), fmt)
+    activity.record(request, "run.exported", "run", run.id, project_id=run.project_id, format=fmt)
     return Response(
         data,
         media_type=media_type,
@@ -175,10 +182,22 @@ def export_report(run_id: int, fmt: str, db: Session = Depends(get_db)) -> Respo
 
 
 @router.post("/runs/{run_id}/remark")
-def save_remark(run_id: int, remark: str = Form(""), db: Session = Depends(get_db)) -> RedirectResponse:
+def save_remark(
+    request: Request, run_id: int, remark: str = Form(""), db: Session = Depends(get_db)
+) -> RedirectResponse:
     run = get_run_or_404(db, run_id)
+    previous = run.remark
     run.remark = remark.strip() or None
     db.commit()
+    if run.remark != previous:
+        activity.record(
+            request,
+            "run.remark",
+            "run",
+            run.id,
+            project_id=run.project_id,
+            remark=activity.clip(run.remark or "(cleared)"),
+        )
     return notify(f"/runs/{run_id}", "Remark saved.")
 
 
@@ -198,6 +217,9 @@ def email_report(
         if wants_json(request):
             return JSONResponse({"ok": False, "message": str(exc)}, status_code=400, headers=NO_CACHE)
         return notify(f"/runs/{run_id}", str(exc), "error")
+    activity.record(
+        request, "run.emailed", "run", run.id, project_id=run.project_id, to=", ".join(sent), formats=formats
+    )
     message = f"Report emailed to {', '.join(sent)}."
     if wants_json(request):
         return JSONResponse({"ok": True, "message": message}, headers=NO_CACHE)
