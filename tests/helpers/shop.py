@@ -84,16 +84,17 @@ PAGE_NUM = re.compile(r"[?&](?:page|p|paged|pg)=(\d+)|/page/(\d+)", re.IGNORECAS
 ASCENDING = re.compile(r"low(?:est)?\s*(?:to|-|→|>)\s*high|price\s*[:\-]?\s*(?:asc|ascending)|ascending", re.IGNORECASE)
 DESCENDING = re.compile(r"high(?:est)?\s*(?:to|-|→|>)\s*low|price\s*[:\-]?\s*(?:desc|descending)|descending", re.IGNORECASE)
 
-CURRENCY = r"(?:₹|\brs\.?|\binr\b|\$|\busd\b|€|\beur\b|£|\bgbp\b|\baed\b|\baud\b|\bcad\b)"
+CURRENCY = r"(?:₹|\brs\.?|\binr\b|\$|\busd\b|€|\beur\b|£|\bgbp\b|\baed\b|\baud\b|\bcad\b|د\.\s?إ|\bdhs?\b)"
 NUMBER = r"\d[\d,]*(?:\.\d+)?"
 AMOUNT = re.compile(rf"{CURRENCY}\s*({NUMBER})|({NUMBER})\s*{CURRENCY}", re.IGNORECASE)
+BIDI = re.compile("[\u200e\u200f\u061c]")
 SAVE_BEFORE = re.compile(r"(save|saving|off|discount)\W{0,12}$", re.IGNORECASE)
 SAVE_AFTER = re.compile(r"^\W{0,3}(off|discount)", re.IGNORECASE)
 TOTAL_LABEL = re.compile(
     r"(sub\s*-?\s*total|grand\s*total|order\s*total|total(?:\s*(?:amount|payable|price))?|amount\s*payable|to\s*pay)",
     re.IGNORECASE,
 )
-SYMBOLS = {"rs": "₹", "inr": "₹", "usd": "$", "eur": "€", "gbp": "£"}
+SYMBOLS = {"rs": "₹", "inr": "₹", "usd": "$", "eur": "€", "gbp": "£", "aed": "د.إ", "dh": "د.إ", "dhs": "د.إ"}
 
 ADD_WEIGHTS = {
     "add to cart": 10, "add to basket": 10, "add to bag": 10, "buy now": 8, "order now": 7,
@@ -124,7 +125,7 @@ const vis = e => { const r = e.getBoundingClientRect(); if (!(r.width || r.heigh
 const esc = s => CSS.escape(s);
 const uniq = s => { try { return document.querySelectorAll(s).length === 1; } catch (e) { return false; } };
 const clean = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
-const PRICE = /(?:₹|\brs\.?|\binr|\$|\busd|€|\beur|£|\bgbp|\baed|\baud|\bcad)\s?\d|\d[\d,]*(?:\.\d{1,2})?\s?(?:₹|\brs\b\.?|\binr\b|\busd\b|\beur\b)/i;
+const PRICE = /(?:₹|\brs\.?|\binr|\$|\busd|€|\beur|£|\bgbp|\baed|\baud|\bcad|د\.\s?إ|\bdhs?)[\s\u200e\u200f\u061c]?\d|\d[\d,]*(?:\.\d{1,2})?\s?(?:₹|\brs\b\.?|\binr\b|\busd\b|\beur\b|\baed\b|د\.\s?إ)/i;
 const region = el => el.closest('header, nav, [role=navigation]') ? 'nav' : (el.closest('footer') ? 'footer' : 'main');
 const cssPath = el => {
   const parts = [];
@@ -364,6 +365,7 @@ ROWS_JS = js("cfg", r'''
 const skip = e => e.closest('header, nav, footer, [role=navigation]');
 const related = e => e.closest('aside, [class*=related], [class*=recommend], [class*=similar], [class*=also-like], [class*=upsell], [class*=cross-sell], [class*=suggest]');
 const qtySel = 'input[name*=qty i], input[name*=quantity i], input[type=number], select[name*=qty i], select[name*=quantity i], input[class*=qty i], input[class*=quantity i]';
+const COLUMN = /^(product|products|product name|product details|product title|item|items|item name|name|title|type|size|color|colour|variant|option|options|sku|brand|category|description|details|image|photo|price|unit price|qty|quantity|subtotal|total|action|actions|remove)$/;
 const anchors = [];
 document.querySelectorAll(qtySel).forEach(e => {
   if (!vis(e) || skip(e) || e.type === 'hidden') return;
@@ -425,15 +427,23 @@ if (!rows.length && !emptyMessage) {
   (named.length ? named : items).forEach(el => { if (!seen.has(el)) { seen.add(el); rows.push({el, anchor: el}); } });
 }
 const final = rows.filter(r => !rows.some(o => o !== r && o.el.contains(r.el)));
+const wantsOf = ((cfg && cfg.titles) || []).map(t => clean(t).split(/[^a-z0-9]+/).filter(w => w.length > 2)).filter(w => w.length);
+const matches = t => wantsOf.some(w => w.filter(x => t.includes(x)).length / w.length >= 0.6);
+const pathOf = a => { try { return new URL(a.href).pathname.replace(/\/$/, ''); } catch (e) { return ''; } };
+const PRODLINK = /\/(product|products|item|items|course|courses|package|packages|plan|plans|p)\/[^\/?#]+/i;
+const linkText = a => clean(a.innerText) || clean(a.getAttribute('title')) || clean((a.querySelector('img') || {}).alt);
 return final.map(({el, anchor}) => {
   const qtyEl = anchor.matches('input, select') ? anchor : el.querySelector(qtySel);
-  const heading = el.querySelector('h1, h2, h3, h4, h5, h6, [class*=title], [class*=name]');
-  let title = clean(heading ? heading.innerText : '');
-  if (!title) {
-    const link = [...el.querySelectorAll('a[href]')].find(a => clean(a.innerText).length > 2 && !/remove|delete/.test(clean(a.innerText) + ' ' + (a.getAttribute('href') || '').toLowerCase()));
-    title = clean(link ? link.innerText : '');
-  }
+  const links = [...el.querySelectorAll('a[href]')].filter(a => vis(a) && !/remove|delete/.test((a.getAttribute('href') || '').toLowerCase())).map(a => ({a, t: linkText(a)})).filter(x => x.t.length > 1 && !COLUMN.test(x.t));
+  const heads = [...el.querySelectorAll('h1, h2, h3, h4, h5, h6, [class*=title], [class*=name]')].filter(e => vis(e) && e.tagName !== 'TH' && !e.closest('thead, th')).map(e => ({e, t: clean(e.innerText)})).filter(x => x.t.length > 1 && !COLUMN.test(x.t));
+  const chosen = links.find(x => cfg && cfg.hrefs && cfg.hrefs.includes(pathOf(x.a)) && x.t.length > 2) ||
+    heads.find(x => matches(x.t)) ||
+    links.find(x => matches(x.t)) ||
+    links.find(x => PRODLINK.test(pathOf(x.a))) ||
+    heads[0] || links[0] || null;
+  let title = chosen ? chosen.t : '';
   if (!title) { const img = el.querySelector('img'); title = clean(img ? img.alt : ''); }
+  if (COLUMN.test(title)) title = '';
   const kids = [...el.querySelectorAll('a, button, [role=button], input[type=button], input[type=submit], i, span')].filter(vis);
   const hintOf = e => clean((e.innerText || '') + ' ' + (e.id || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('title') || '') + ' ' + (e.getAttribute('href') || '') + ' ' + (e.value || ''));
   const shortText = e => clean(e.innerText).length <= 3;
@@ -588,7 +598,7 @@ def parse_amount(token):
 
 def amounts_in(text):
     values = []
-    text = text or ""
+    text = BIDI.sub("", text or "")
     for match in AMOUNT.finditer(text):
         before = text[max(0, match.start() - 14):match.start()]
         after = text[match.end():match.end() + 6]
@@ -602,7 +612,7 @@ def amounts_in(text):
 
 
 def symbol_in(text):
-    match = re.search(CURRENCY, text or "", re.IGNORECASE)
+    match = re.search(CURRENCY, BIDI.sub("", text or ""), re.IGNORECASE)
     if not match:
         return None
     token = match.group(0).lower().rstrip(".")
@@ -634,6 +644,7 @@ def common_amount(first, second):
 
 def fmt_amounts(values):
     return sorted({str(value) for value in values or []})
+
 
 def names(rows):
     titles = [row["title"] if isinstance(row, dict) else str(row) for row in rows or []]
@@ -994,6 +1005,10 @@ def shop(page, project):
     if key not in _SHOP:
         _SHOP[key] = locate_listing(page, project)
     found = _SHOP[key]
+    if not found:
+        from tests.helpers.ai.fallback import recover_listing
+
+        found = _SHOP[key] = recover_listing(page, project)
     if not found:
         pytest.skip("No product listing with prices was found on the site")
     return found

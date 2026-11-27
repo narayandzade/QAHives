@@ -1,5 +1,3 @@
-"""Checkout helpers: billing form, cart popup driver, login redirect, card form and payment outcome."""
-
 import json
 import os
 import re
@@ -72,7 +70,10 @@ REJECT = re.compile(
     r"|cannot be (empty|blank)|can'?t be blank|incomplete|must (be|match)|is not|too short",
     re.IGNORECASE,
 )
-EMAIL_MESSAGE = re.compile(r"valid e-?mail|e-?mail.*(invalid|valid|format)|invalid.*e-?mail", re.IGNORECASE)
+EMAIL_MESSAGE = re.compile(
+    r"valid e-?mail|e-?mail.*(invalid|valid|format)|invalid.*e-?mail|enter an e-?mail address",
+    re.IGNORECASE,
+)
 ORDER_NO = re.compile(
     r"order\s*(?:number|id|no\.?|ref(?:erence)?)\s*[:#\-]?\s*(?:is\s+)?#?\s*([A-Z0-9][A-Z0-9\-]{2,})"
     r"|order\s*#\s*([A-Z0-9][A-Z0-9\-]{2,})",
@@ -97,10 +98,6 @@ PAY_WEIGHTS = {
     "submit": 4,
     "continue": 3,
 }
-
-# ---------------------------------------------------------------------------
-# Cart popup / modal / drawer handling (works for sites with or without a cart page)
-# ---------------------------------------------------------------------------
 
 POPUP_ADD = re.compile(r"add(ed)? to (cart|bag|basket|trolley)|buy now|add item|^add$", re.IGNORECASE)
 POPUP_ADD_SKIP = re.compile(r"wish ?list|compare|favou?rite|save for later|notify|remind", re.IGNORECASE)
@@ -138,8 +135,6 @@ OVERLAY_SELECTOR = ", ".join(
     ]
 )
 
-# html and body are never a popup: frameworks add classes such as "modal-open" to body while a popup
-# is shown, and treating body as the popup would make the whole page count as the popup content.
 _ROOTS_JS = (
     "const roots = [];\n"
     "const addRoot = (e) => { if (e && e !== document.body && e !== document.documentElement && !roots.includes(e)"
@@ -280,6 +275,10 @@ INVALID_JS = (
 )
 EMAIL_INVALID_JS = "(s) => { const e = document.querySelector(s); return !!e && !e.checkValidity(); }"
 
+CAPTCHA_JS = (
+    "() => !!document.querySelector('.g-recaptcha, .h-captcha, iframe[src*=\"recaptcha\"], iframe[src*=\"hcaptcha\"]')"
+)
+
 FIELDS_JS = js("", r'''
 const out = [];
 document.querySelectorAll('input, select, textarea').forEach(e => {
@@ -331,6 +330,21 @@ document.querySelectorAll('input[type=radio]').forEach(r => {
   });
 });
 return out;
+''')
+
+SUBMIT_JS = js("", r'''
+let best = null, top = 0;
+[...document.forms].forEach(f => {
+  if (!vis(f) || f.closest('header, nav, footer')) return;
+  const fields = [...f.querySelectorAll('input, select, textarea')].filter(e => !['hidden', 'submit', 'button', 'image'].includes((e.type || '').toLowerCase()));
+  const btn = [...f.querySelectorAll("button[type=submit], input[type=submit], button:not([type])")].filter(vis).pop();
+  if (!btn || fields.length <= top) return;
+  const text = clean(btn.innerText || btn.value || '');
+  if (/apply|search|subscribe|sign up|newsletter/.test(text)) return;
+  top = fields.length;
+  best = {sel: sel(btn), text: text.slice(0, 80)};
+});
+return best;
 ''')
 
 
@@ -587,15 +601,17 @@ def click_in(frame, selector):
         locator.scroll_into_view_if_needed(timeout=2000)
     except Exception:
         pass
-    try:
-        locator.click(timeout=5000)
-        return True
-    except Exception:
+    for options in ({"timeout": 5000}, {"timeout": 3000, "force": True}):
         try:
-            locator.click(timeout=3000, force=True)
+            locator.click(**options)
             return True
         except Exception:
-            return False
+            continue
+    try:
+        locator.evaluate("e => e.click()", timeout=3000)
+        return True
+    except Exception:
+        return False
 
 
 def find_pay_action(page):
@@ -611,6 +627,13 @@ def find_pay_action(page):
         ]
         if ranked:
             return frame, ranked[0]
+    for frame in page.frames:
+        try:
+            item = frame.evaluate(SUBMIT_JS)
+        except Exception:
+            continue
+        if item and not PAY_SKIP.search(item["text"]):
+            return frame, item
     return None, None
 
 
@@ -688,6 +711,10 @@ def where(page):
     return f"The browser is on {page.url.split('#')[0]}. Page text: {body_text(page)[:300]}"
 
 
+def captcha_present(page):
+    return bool(evaluate(page, CAPTCHA_JS, None, False))
+
+
 def at_checkout(page):
     if LOGIN_PATH.search(path_of(page.url)):
         return False
@@ -733,7 +760,6 @@ def go_checkout(page, project):
 
 
 def sign_in(page, project):
-    """Signs the QA user in once per test. Skips when no QA user is configured, fails when the configured user cannot log in."""
     page._qa_login_tried = True
     if not all(qa_user()):
         pytest.skip("Checkout needs a logged-in user, but QA_USER_EMAIL and QA_USER_PASSWORD are not set for this project")
@@ -754,16 +780,14 @@ def ensure_checkout(page, project, found, card):
             fill_cart(page, project, found, card)
         if go_checkout(page, project):
             return
+    from tests.helpers.ai.fallback import recover_checkout
+
+    if recover_checkout(page, project):
+        return
     pytest.fail(f"The checkout page could not be opened from the cart. {where(page)}", pytrace=False)
 
 
-# ---------------------------------------------------------------------------
-# Cart popup driver
-# ---------------------------------------------------------------------------
-
-
 def overlay_actions(page, wait=0):
-    """Visible buttons/links inside a modal, popup or drawer (never the site header or footer). Waits up to `wait` seconds for one to appear."""
     items = evaluate(page, OVERLAY_ACTIONS_JS, None, []) or []
     for _ in range(int(wait * 2)):
         if items:
@@ -782,19 +806,11 @@ def first_match(items, pattern, skip=None):
 
 
 def choose_popup_options(page):
-    """Pick the first valid option for any empty select (variant, size, licence...) inside the popup."""
     for selector in evaluate(page, OVERLAY_SELECTS_JS, None, []) or []:
         set_select(page, selector, "")
 
 
 def drive_cart_popup(page, rounds=5):
-    """
-    Handles sites where add to cart opens a popup flow instead of using a cart page:
-      quick-add popup  -> click its 'Add to cart'
-      confirmation     -> click 'View cart' or 'Checkout' (never 'Continue shopping')
-    Returns 'cart' / 'checkout' when a popup button led somewhere, 'added' when only the
-    add button was pressed, or None when no popup was found.
-    """
     state = None
     add_clicks = 0
     for index in range(rounds):
@@ -842,21 +858,19 @@ def add_for_checkout(page, project, found, card):
     if failures(page):
         pytest.fail(f"Server error while adding '{card['title']}': {failures(page)}.", pytrace=False)
     if not evidence:
+        from tests.helpers.ai.fallback import recover_add
+
+        evidence = recover_add(page, project, card)
+    if not evidence:
         pytest.fail(f"Adding '{card['title']}' to the cart gave no sign of success. {where(page)}", pytrace=False)
     return evidence
 
 
 def checkout_lists_product(page, project, card):
-    """True when checkout opens and its order summary shows the product (the cart is proven without a cart page)."""
     return go_checkout(page, project) and similar(card["title"], body_text(page))
 
 
 def fill_cart(page, project, found, card, attempts=2):
-    """
-    Adds the product and gets to a state where checkout can be opened.
-    Returns (evidence, cart). cart is None when there is no cart page to read: the site goes
-    straight to checkout (Buy now, a popup 'Checkout' button) or keeps the cart in a popup or drawer.
-    """
     evidence, cart = None, None
     for _ in range(attempts):
         evidence = add_for_checkout(page, project, found, card)
@@ -885,9 +899,17 @@ def prepare_checkout(page, project):
 
 def reach_payment(page, project):
     context = prepare_checkout(page, project)
+    if captcha_present(page):
+        pytest.skip(
+            "The checkout page is protected by a captcha that automation cannot solve, so the card payment steps cannot run"
+        )
     fill_billing(page)
     select_card_method(page)
     fields = proceed_to_card(page)
+    if "number" not in fields:
+        from tests.helpers.ai.fallback import recover_card_form
+
+        fields = recover_card_form(page, project)
     if "number" not in fields:
         pytest.fail(f"The Citigate card form was not found after filling the checkout details. {where(page)}", pytrace=False)
     context["fields"] = fields

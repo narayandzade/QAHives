@@ -1,8 +1,8 @@
 # Project structure: QAHives
 
-Generated 2026-11-27 09:26 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-11-27 11:18 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
-Summary: 94 files, 62 python files (13297 lines), 17 html, 6 css, 2 js.
+Summary: 112 files, 80 python files (14315 lines), 17 html, 6 css, 2 js.
 
 ## Dependencies
 
@@ -116,6 +116,27 @@ QAHives/
 ├── docs/
 ├── tests/
 │   ├── helpers/
+│   │   ├── ai/
+│   │   │   ├── ai/
+│   │   │   │   └── agent.py  — functions: compact, build_prompt, verified, describe, run_goal
+│   │   │   ├── providers/
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── anthropic_provider.py  — classes: AnthropicProvider
+│   │   │   │   ├── base.py  — classes: ProviderError, Provider
+│   │   │   │   ├── factory.py  — functions: create_provider
+│   │   │   │   └── openai_provider.py  — classes: OpenAIProvider
+│   │   │   ├── __init__.py
+│   │   │   ├── actions.py  — functions: target, do_click, do_fill, do_select, do_check, do_press_enter +5
+│   │   │   ├── agent.py  — functions: compact, build_prompt, verified, describe, run_goal
+│   │   │   ├── config.py  — classes: ProviderSpec, AiSettings; functions: flag, number, text, resolve_provider, load_settings
+│   │   │   ├── fallback.py  — functions: report, run, recover_listing, recover_add, recover_checkout, recover_card_form
+│   │   │   ├── goals.py  — functions: find_listing, add_to_cart, open_checkout, reach_card_form
+│   │   │   ├── models.py  — classes: Goal, Observation, Outcome
+│   │   │   ├── observer.py  — functions: ordered_frames, observe
+│   │   │   ├── placeholders.py  — functions: available, resolve_key, substitute
+│   │   │   └── safety.py  — functions: control_text, violation
+│   │   ├── auth.py  — QA user login for flows that need a signed-in user (checkout, cart, account pages).
+│   │   ├── checkout.py  — functions: card_data, billing_data, classify, read_fields, put_text, set_select +34
 │   │   ├── forms.py  — Fill any form with QA test data, based on what each field looks like.
 │   │   ├── mailbox.py  — Test emails: unique addresses for forms, passwords, and reading the QA inbox over IMAP or Mailpit.
 │   │   ├── project.py  — classes: Project
@@ -128,7 +149,7 @@ QAHives/
 │   │   │   ├── test_login.py  — functions: path_of, unique_email, body_text, watch_console, console_failure, solve_captcha +14
 │   │   │   └── test_register.py  — functions: path_of, test_mode_enabled, env_flag, listed, unique_email, enable_hcaptcha_test_key +31
 │   │   ├── checkout/
-│   │   │   └── test_checkout.py  — functions: card_data, billing_data, classify, read_fields, put_text, set_select +44
+│   │   │   └── test_checkout.py  — functions: test_checkout_page_opens, test_checkout_summary_matches_cart, test_checkout_empty_required_fields, test_chec…
 │   │   ├── contact/
 │   │   │   └── test_contact_form.py  — functions: path_of, env_flag, test_mode_enabled, enable_hcaptcha_test_key, body_text, listed +27
 │   │   └── product/
@@ -312,16 +333,16 @@ QAHives/
 |---|---|
 | `MAILPIT_API_URL` | `tests/helpers/mailbox.py` |
 | `PYTHONPATH` | `app/services/worker.py` |
-| `QA_ADDRESS` | `tests/suite/checkout/test_checkout.py` |
+| `QA_ADDRESS` | `tests/helpers/checkout.py` |
 | `QA_BROWSER_ARGS` | `app/services/discover.py` |
 | `QA_BROWSER_PATH` | `app/services/discover.py` |
 | `QA_CAPTCHA_TIMEOUT` | `tests/suite/auth/test_login.py`, `tests/suite/auth/test_register.py`, `tests/suite/contact/test_contact_form.py` |
-| `QA_CARD_CVV` | `tests/suite/checkout/test_checkout.py` |
-| `QA_CARD_EXPIRY` | `tests/suite/checkout/test_checkout.py` |
-| `QA_CARD_NUMBER` | `tests/suite/checkout/test_checkout.py` |
-| `QA_CITY` | `tests/suite/checkout/test_checkout.py` |
+| `QA_CARD_CVV` | `tests/helpers/checkout.py` |
+| `QA_CARD_EXPIRY` | `tests/helpers/checkout.py` |
+| `QA_CARD_NUMBER` | `tests/helpers/checkout.py` |
+| `QA_CITY` | `tests/helpers/checkout.py` |
 | `QA_CONTACT_NOTIFY_TO` | `tests/suite/contact/test_contact_form.py` |
-| `QA_COUNTRY` | `tests/suite/checkout/test_checkout.py` |
+| `QA_COUNTRY` | `tests/helpers/checkout.py` |
 | `QA_COUPON_CODE` | `tests/suite/product/test_cart.py` |
 | `QA_FIRST_NAME` | `tests/helpers/forms.py`, `tests/suite/auth/test_register.py` |
 | `QA_HCAPTCHA_TEST_MODE` | `tests/suite/auth/test_register.py` |
@@ -331,16 +352,16 @@ QAHives/
 | `QA_LAST_NAME` | `tests/helpers/forms.py` |
 | `QA_MAILPIT_API_URL` | `tests/helpers/mailbox.py` |
 | `QA_MAIL_MODE` | `tests/helpers/mailbox.py` |
-| `QA_NEW_ACCOUNT_PASSWORD` | `tests/helpers/mailbox.py`, `tests/suite/checkout/test_checkout.py` |
-| `QA_PHONE` | `tests/suite/checkout/test_checkout.py` |
+| `QA_NEW_ACCOUNT_PASSWORD` | `tests/helpers/checkout.py`, `tests/helpers/mailbox.py` |
+| `QA_PHONE` | `tests/helpers/checkout.py` |
 | `QA_PROJECT_JSON` | `tests/conftest.py`, `tests/helpers/shop.py` |
 | `QA_RUN_DIR` | `tests/plugins/qa_reporter.py` |
 | `QA_SECRET_KEY` | `app/core/security.py` |
-| `QA_STATE` | `tests/suite/checkout/test_checkout.py` |
+| `QA_STATE` | `tests/helpers/checkout.py` |
 | `QA_TEST_EMAIL` | `tests/helpers/mailbox.py`, `tests/suite/auth/test_register.py` |
-| `QA_USER_EMAIL` | `tests/conftest.py`, `tests/helpers/shop.py`, `tests/suite/checkout/test_checkout.py` |
-| `QA_USER_PASSWORD` | `tests/conftest.py`, `tests/helpers/shop.py` |
-| `QA_ZIP` | `tests/suite/checkout/test_checkout.py` |
+| `QA_USER_EMAIL` | `tests/conftest.py`, `tests/helpers/auth.py`, `tests/helpers/checkout.py`, `tests/helpers/shop.py` |
+| `QA_USER_PASSWORD` | `tests/conftest.py`, `tests/helpers/auth.py`, `tests/helpers/shop.py` |
+| `QA_ZIP` | `tests/helpers/checkout.py` |
 
 ## Internal imports
 
@@ -381,8 +402,21 @@ QAHives/
 - `app/web/settings.py` → `app.core.db`, `app.services`, `app.web.templating`
 - `app/web/testcases.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.services`, `app.web.templating`
 - `app/web/users.py` → `app.core.db`, `app.models.user`, `app.services`, `app.web.templating`
+- `tests/helpers/ai/actions.py` → `tests.helpers.ai.placeholders`, `tests.helpers.ai.safety`, `tests.helpers.shop`
+- `tests/helpers/ai/agent.py` → `tests.helpers.ai.actions`, `tests.helpers.ai.config`, `tests.helpers.ai.models`, `tests.helpers.ai.observer`, `tests.helpers.ai.placeholders`, `tests.helpers.ai.providers.base`, `tests.helpers.ai.providers.factory`, `tests.helpers.shop`
+- `tests/helpers/ai/ai/agent.py` → `tests.helpers.ai.actions`, `tests.helpers.ai.config`, `tests.helpers.ai.models`, `tests.helpers.ai.observer`, `tests.helpers.ai.placeholders`, `tests.helpers.ai.providers.base`, `tests.helpers.ai.providers.factory`, `tests.helpers.shop`
+- `tests/helpers/ai/fallback.py` → `tests.helpers.ai.agent`, `tests.helpers.ai.config`, `tests.helpers.ai.goals`, `tests.helpers.checkout`, `tests.helpers.shop`
+- `tests/helpers/ai/goals.py` → `tests.helpers.ai.models`, `tests.helpers.checkout`, `tests.helpers.shop`
+- `tests/helpers/ai/observer.py` → `tests.helpers.ai.models`, `tests.helpers.shop`
+- `tests/helpers/ai/placeholders.py` → `tests.helpers.auth`, `tests.helpers.checkout`
+- `tests/helpers/ai/providers/anthropic_provider.py` → `tests.helpers.ai.providers.base`
+- `tests/helpers/ai/providers/factory.py` → `tests.helpers.ai.config`, `tests.helpers.ai.providers.base`
+- `tests/helpers/ai/providers/openai_provider.py` → `tests.helpers.ai.providers.base`
+- `tests/helpers/ai/safety.py` → `tests.helpers.ai.models`
+- `tests/helpers/checkout.py` → `tests.helpers.ai.fallback`, `tests.helpers.auth`, `tests.helpers.shop`
+- `tests/helpers/shop.py` → `tests.helpers.ai.fallback`
 - `tests/suite/auth/test_register.py` → `tests.helpers.mailbox`
-- `tests/suite/checkout/test_checkout.py` → `tests.helpers.shop`
+- `tests/suite/checkout/test_checkout.py` → `tests.helpers.checkout`, `tests.helpers.shop`
 - `tests/suite/contact/test_contact_form.py` → `tests.helpers.mailbox`
 - `tests/suite/product/test_cart.py` → `tests.helpers.shop`
 - `tests/suite/product/test_products.py` → `tests.helpers.shop`
