@@ -15,7 +15,7 @@ from app.core.security import DUMMY_HASH, hash_password, verify_password
 from app.models.user import User
 
 MAX_ATTEMPTS = 5
-LOCK_MINUTES = 15
+LOCK_MINUTES = 5
 ROLES = ("admin", "user")
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")

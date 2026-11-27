@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Activity · QAHives{% endblock %}
 {% block content %}
+{% set sizes = per_page_options or [10, 25, 50, 100] %}
 <div class="page-head">
   <div>
     <h1 class="page-title">Activity</h1>
@@ -13,8 +14,9 @@
 
 <div class="card data-card">
   <form method="get" action="/activity" class="d-flex flex-wrap align-items-center gap-2 p-3 border-bottom">
+    <input type="hidden" name="per_page" value="{{ per_page }}">
     {% if me.is_admin %}
-    <select name="user_id" class="form-select form-select-sm w-auto">
+    <select name="user_id" class="form-select form-select-sm w-auto"> 
       <option value="">All users</option>
       {% for p in people %}<option value="{{ p.id }}" {% if filters.user_id == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
     </select>
@@ -54,13 +56,93 @@
     </table>
   </div>
 
-  {% if pages > 1 %}
-  <div class="d-flex align-items-center justify-content-between p-3 border-top">
-    <span class="text-muted">Page {{ page }} of {{ pages }}</span>
-    <div class="action-group">
-      {% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="/activity?{{ qs }}{% if qs %}&{% endif %}page={{ page - 1 }}">Previous</a>{% endif %}
-      {% if page < pages %}<a class="btn btn-sm btn-outline-secondary" href="/activity?{{ qs }}{% if qs %}&{% endif %}page={{ page + 1 }}">Next</a>{% endif %}
+  {% if total > 0 %}
+  {% set base = "/activity?" ~ qs ~ ("&" if qs else "") ~ "per_page=" ~ per_page ~ "&page=" %}
+  {% set first_item = (page - 1) * per_page + 1 %}
+  {% set last_item = [page * per_page, total] | min %}
+  {% set start = [1, page - 2] | max %}
+  {% set end = [pages, page + 2] | min %}
+  <div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-between gap-3 p-3 border-top bg-body-tertiary">
+    <div class="d-flex flex-wrap align-items-center justify-content-center gap-3">
+      <span class="small text-muted">Showing <strong class="text-body">{{ first_item }}–{{ last_item }}</strong> of <strong class="text-body">{{ total }}</strong></span>
+      <form method="get" action="/activity" class="d-flex align-items-center gap-2 mb-0">
+        {% if filters.user_id %}<input type="hidden" name="user_id" value="{{ filters.user_id }}">{% endif %}
+        {% if filters.action %}<input type="hidden" name="action" value="{{ filters.action }}">{% endif %}
+        {% if filters.project_id %}<input type="hidden" name="project_id" value="{{ filters.project_id }}">{% endif %}
+        <label for="per-page" class="small text-muted mb-0">Rows</label>
+        <select id="per-page" name="per_page" class="form-select form-select-sm w-auto rounded-pill shadow-sm per_page" onchange="this.form.submit()">
+          {% for s in sizes %}<option value="{{ s }}" {% if per_page == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+      </form>
     </div>
+
+    {% if pages > 1 %}
+    <div class="d-flex flex-wrap align-items-center justify-content-center gap-3">
+      <nav aria-label="Activity pagination">
+        <ul class="pagination pagination-sm mb-0 gap-1">
+          <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+            {% if page > 1 %}
+            <a class="page-link rounded-pill shadow-sm" href="{{ base }}1" aria-label="First"><i class="bi bi-chevron-double-left"></i></a>
+            {% else %}
+            <span class="page-link rounded-pill" aria-hidden="true"><i class="bi bi-chevron-double-left"></i></span>
+            {% endif %}
+          </li>
+          <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+            {% if page > 1 %}
+            <a class="page-link rounded-pill shadow-sm" href="{{ base }}{{ page - 1 }}" aria-label="Previous"><i class="bi bi-chevron-left"></i></a>
+            {% else %}
+            <span class="page-link rounded-pill" aria-hidden="true"><i class="bi bi-chevron-left"></i></span>
+            {% endif %}
+          </li>
+
+          {% if start > 1 %}
+          <li class="page-item d-none d-md-block"><a class="page-link rounded-pill shadow-sm" href="{{ base }}1">1</a></li>
+          {% if start > 2 %}<li class="page-item disabled d-none d-md-block"><span class="page-link rounded-pill border-0 bg-transparent">…</span></li>{% endif %}
+          {% endif %}
+
+          {% for n in range(start, end + 1) %}
+          <li class="page-item {% if n == page %}active{% elif (n - page)|abs > 1 %}d-none d-md-block{% endif %}" {% if n == page %}aria-current="page"{% endif %}>
+            {% if n == page %}
+            <span class="page-link rounded-pill shadow">{{ n }}</span>
+            {% else %}
+            <a class="page-link rounded-pill shadow-sm" href="{{ base }}{{ n }}">{{ n }}</a>
+            {% endif %}
+          </li>
+          {% endfor %}
+
+          {% if end < pages %}
+          {% if end < pages - 1 %}<li class="page-item disabled d-none d-md-block"><span class="page-link rounded-pill border-0 bg-transparent">…</span></li>{% endif %}
+          <li class="page-item d-none d-md-block"><a class="page-link rounded-pill shadow-sm" href="{{ base }}{{ pages }}">{{ pages }}</a></li>
+          {% endif %}
+
+          <li class="page-item {% if page >= pages %}disabled{% endif %}">
+            {% if page < pages %}
+            <a class="page-link rounded-pill shadow-sm" href="{{ base }}{{ page + 1 }}" aria-label="Next"><i class="bi bi-chevron-right"></i></a>
+            {% else %}
+            <span class="page-link rounded-pill" aria-hidden="true"><i class="bi bi-chevron-right"></i></span>
+            {% endif %}
+          </li>
+          <li class="page-item {% if page >= pages %}disabled{% endif %}">
+            {% if page < pages %}
+            <a class="page-link rounded-pill shadow-sm" href="{{ base }}{{ pages }}" aria-label="Last"><i class="bi bi-chevron-double-right"></i></a>
+            {% else %}
+            <span class="page-link rounded-pill" aria-hidden="true"><i class="bi bi-chevron-double-right"></i></span>
+            {% endif %}
+          </li>
+        </ul>
+      </nav>
+
+      <form method="get" action="/activity" class="d-flex align-items-center gap-2 mb-0">
+        {% if filters.user_id %}<input type="hidden" name="user_id" value="{{ filters.user_id }}">{% endif %}
+        {% if filters.action %}<input type="hidden" name="action" value="{{ filters.action }}">{% endif %}
+        {% if filters.project_id %}<input type="hidden" name="project_id" value="{{ filters.project_id }}">{% endif %}
+        <input type="hidden" name="per_page" value="{{ per_page }}">
+        <label for="jump-page" class="small text-muted mb-0">Go to</label>
+        <input id="jump-page" type="number" name="page" min="1" max="{{ pages }}" value="{{ page }}" size="3" class="form-control form-control-sm w-auto text-center rounded-pill shadow-sm" required>
+        <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3">Go</button>
+      </form>
+    </div>
+    {% endif %}
   </div>
   {% endif %}
 </div>

@@ -11,6 +11,9 @@ from app.web.templating import templates
 
 router = APIRouter()
 
+PER_PAGE_OPTIONS = [10, 25, 50, 100]
+DEFAULT_PER_PAGE = 25
+
 
 def current(request: Request):
     user = getattr(request.state, "user", None)
@@ -19,21 +22,35 @@ def current(request: Request):
     return user
 
 
+def to_int(value, default: int = 0) -> int:
+    try:
+        return max(int(value), 0)
+    except (TypeError, ValueError):
+        return default
+
+
 @router.get("/activity")
 def activity_page(
     request: Request,
-    user_id: int = 0,
+    user_id: str = "",
     action: str = "",
-    project_id: int = 0,
-    page: int = 1,
+    project_id: str = "",
+    page: str = "1",
+    per_page: str = "",
     me=Depends(current),
     db: Session = Depends(get_db),
 ):
+    user_id = to_int(user_id)
+    project_id = to_int(project_id)
+    page = max(to_int(page, 1), 1)
+    per_page = to_int(per_page, DEFAULT_PER_PAGE)
+    if per_page not in PER_PAGE_OPTIONS:
+        per_page = DEFAULT_PER_PAGE
     if not me.is_admin:
         user_id = me.id
     if action not in svc.LABELS:
         action = ""
-    rows, total, page, pages = svc.page(db, user_id, action, project_id, page)
+    rows, total, page, pages = svc.page(db, user_id, action, project_id, page, per_page)
     people = []
     if me.is_admin:
         people = [
@@ -50,6 +67,8 @@ def activity_page(
         "total": total,
         "page": page,
         "pages": pages,
+        "per_page": per_page,
+        "per_page_options": PER_PAGE_OPTIONS,
         "people": people,
         "projects": projects,
         "actions": svc.LABELS,

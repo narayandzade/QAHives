@@ -1,8 +1,8 @@
 # Project structure: QAHives
 
-Generated 2026-11-26 18:25 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-11-27 09:26 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
-Summary: 93 files, 61 python files (12122 lines), 17 html, 6 css, 2 js.
+Summary: 94 files, 62 python files (13297 lines), 17 html, 6 css, 2 js.
 
 ## Dependencies
 
@@ -74,7 +74,7 @@ QAHives/
 │   ├── web/
 │   │   ├── static/
 │   │   │   ├── css/
-│   │   │   │   ├── auth.css  — 522 lines
+│   │   │   │   ├── auth.css  — 526 lines
 │   │   │   │   ├── dashboard.css  — 451 lines
 │   │   │   │   ├── main.css  — 483 lines
 │   │   │   │   ├── run_detail.css  — 363 lines
@@ -102,7 +102,7 @@ QAHives/
 │   │   │   ├── user_form.html  — extends base.html; blocks: title, head, content
 │   │   │   └── users.html  — extends base.html; blocks: title, head, content
 │   │   ├── __init__.py
-│   │   ├── activity.py  — functions: current, activity_page, test_history_page
+│   │   ├── activity.py  — functions: current, to_int, activity_page, test_history_page
 │   │   ├── auth.py  — classes: AuthMiddleware; functions: safe_next, is_secure, set_session, identity_from_cookie, same_origin, wants_json +7
 │   │   ├── projects.py  — functions: get_project_or_404, back, visible_config, pointer_states, testcases_groups, validate +8
 │   │   ├── routes.py  — functions: ago, duration, host_of, percent, pass_tone, run_row +2
@@ -127,6 +127,8 @@ QAHives/
 │   │   ├── auth/
 │   │   │   ├── test_login.py  — functions: path_of, unique_email, body_text, watch_console, console_failure, solve_captcha +14
 │   │   │   └── test_register.py  — functions: path_of, test_mode_enabled, env_flag, listed, unique_email, enable_hcaptcha_test_key +31
+│   │   ├── checkout/
+│   │   │   └── test_checkout.py  — functions: card_data, billing_data, classify, read_fields, put_text, set_select +44
 │   │   ├── contact/
 │   │   │   └── test_contact_form.py  — functions: path_of, env_flag, test_mode_enabled, enable_hcaptcha_test_key, body_text, listed +27
 │   │   └── product/
@@ -258,6 +260,18 @@ QAHives/
 | `tests/suite/auth/test_register.py` | REG-10 | `test_verify_account_with_email_link` |
 | `tests/suite/auth/test_register.py` | REG-11 | `test_login_before_verification` |
 | `tests/suite/auth/test_register.py` | REG-12 | `test_reused_or_invalid_verification_link` |
+| `tests/suite/checkout/test_checkout.py` | CHK-01 | `test_checkout_page_opens` |
+| `tests/suite/checkout/test_checkout.py` | CHK-02 | `test_checkout_summary_matches_cart` |
+| `tests/suite/checkout/test_checkout.py` | CHK-03 | `test_checkout_empty_required_fields` |
+| `tests/suite/checkout/test_checkout.py` | CHK-04 | `test_checkout_invalid_email` |
+| `tests/suite/checkout/test_checkout.py` | CHK-05 | `test_card_form_shown` |
+| `tests/suite/checkout/test_checkout.py` | CHK-06 | `test_payment_invalid_card_number` |
+| `tests/suite/checkout/test_checkout.py` | CHK-07 | `test_payment_expired_card` |
+| `tests/suite/checkout/test_checkout.py` | CHK-08 | `test_payment_empty_card_fields` |
+| `tests/suite/checkout/test_checkout.py` | CHK-09 | `test_payment_success` |
+| `tests/suite/checkout/test_checkout.py` | CHK-10 | `test_confirmation_content` |
+| `tests/suite/checkout/test_checkout.py` | CHK-11 | `test_cart_empty_after_order` |
+| `tests/suite/checkout/test_checkout.py` | CHK-12 | `test_confirmation_reload_safe` |
 | `tests/suite/contact/test_contact_form.py` | - | `test_mode_enabled` |
 | `tests/suite/contact/test_contact_form.py` | CON-01 | `test_contact_page_loads` |
 | `tests/suite/contact/test_contact_form.py` | CON-02 | `test_contact_empty_required_fields` |
@@ -298,10 +312,16 @@ QAHives/
 |---|---|
 | `MAILPIT_API_URL` | `tests/helpers/mailbox.py` |
 | `PYTHONPATH` | `app/services/worker.py` |
+| `QA_ADDRESS` | `tests/suite/checkout/test_checkout.py` |
 | `QA_BROWSER_ARGS` | `app/services/discover.py` |
 | `QA_BROWSER_PATH` | `app/services/discover.py` |
 | `QA_CAPTCHA_TIMEOUT` | `tests/suite/auth/test_login.py`, `tests/suite/auth/test_register.py`, `tests/suite/contact/test_contact_form.py` |
+| `QA_CARD_CVV` | `tests/suite/checkout/test_checkout.py` |
+| `QA_CARD_EXPIRY` | `tests/suite/checkout/test_checkout.py` |
+| `QA_CARD_NUMBER` | `tests/suite/checkout/test_checkout.py` |
+| `QA_CITY` | `tests/suite/checkout/test_checkout.py` |
 | `QA_CONTACT_NOTIFY_TO` | `tests/suite/contact/test_contact_form.py` |
+| `QA_COUNTRY` | `tests/suite/checkout/test_checkout.py` |
 | `QA_COUPON_CODE` | `tests/suite/product/test_cart.py` |
 | `QA_FIRST_NAME` | `tests/helpers/forms.py`, `tests/suite/auth/test_register.py` |
 | `QA_HCAPTCHA_TEST_MODE` | `tests/suite/auth/test_register.py` |
@@ -311,13 +331,16 @@ QAHives/
 | `QA_LAST_NAME` | `tests/helpers/forms.py` |
 | `QA_MAILPIT_API_URL` | `tests/helpers/mailbox.py` |
 | `QA_MAIL_MODE` | `tests/helpers/mailbox.py` |
-| `QA_NEW_ACCOUNT_PASSWORD` | `tests/helpers/mailbox.py` |
+| `QA_NEW_ACCOUNT_PASSWORD` | `tests/helpers/mailbox.py`, `tests/suite/checkout/test_checkout.py` |
+| `QA_PHONE` | `tests/suite/checkout/test_checkout.py` |
 | `QA_PROJECT_JSON` | `tests/conftest.py`, `tests/helpers/shop.py` |
 | `QA_RUN_DIR` | `tests/plugins/qa_reporter.py` |
 | `QA_SECRET_KEY` | `app/core/security.py` |
+| `QA_STATE` | `tests/suite/checkout/test_checkout.py` |
 | `QA_TEST_EMAIL` | `tests/helpers/mailbox.py`, `tests/suite/auth/test_register.py` |
-| `QA_USER_EMAIL` | `tests/conftest.py`, `tests/helpers/shop.py` |
+| `QA_USER_EMAIL` | `tests/conftest.py`, `tests/helpers/shop.py`, `tests/suite/checkout/test_checkout.py` |
 | `QA_USER_PASSWORD` | `tests/conftest.py`, `tests/helpers/shop.py` |
+| `QA_ZIP` | `tests/suite/checkout/test_checkout.py` |
 
 ## Internal imports
 
@@ -359,6 +382,7 @@ QAHives/
 - `app/web/testcases.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.services`, `app.web.templating`
 - `app/web/users.py` → `app.core.db`, `app.models.user`, `app.services`, `app.web.templating`
 - `tests/suite/auth/test_register.py` → `tests.helpers.mailbox`
+- `tests/suite/checkout/test_checkout.py` → `tests.helpers.shop`
 - `tests/suite/contact/test_contact_form.py` → `tests.helpers.mailbox`
 - `tests/suite/product/test_cart.py` → `tests.helpers.shop`
 - `tests/suite/product/test_products.py` → `tests.helpers.shop`

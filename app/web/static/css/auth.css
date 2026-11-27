@@ -418,6 +418,10 @@
   cursor: pointer;
 }
 
+.per_page{
+  padding: 0.5rem 1.5rem !important;
+}
+
 .us-select:focus { border-color: var(--au-link); box-shadow: 0 0 0 3px rgba(36, 71, 199, 0.16); }
 
 .us-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
