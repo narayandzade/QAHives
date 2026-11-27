@@ -1,8 +1,8 @@
 # Project structure: QAHives
 
-Generated 2026-11-27 11:18 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-11-27 12:16 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
-Summary: 112 files, 80 python files (14315 lines), 17 html, 6 css, 2 js.
+Summary: 112 files, 80 python files (14362 lines), 17 html, 6 css, 2 js.
 
 ## Dependencies
 
@@ -136,7 +136,7 @@ QAHives/
 │   │   │   ├── placeholders.py  — functions: available, resolve_key, substitute
 │   │   │   └── safety.py  — functions: control_text, violation
 │   │   ├── auth.py  — QA user login for flows that need a signed-in user (checkout, cart, account pages).
-│   │   ├── checkout.py  — functions: card_data, billing_data, classify, read_fields, put_text, set_select +34
+│   │   ├── checkout.py  — functions: card_data, billing_data, classify, read_fields, put_text, set_select +35
 │   │   ├── forms.py  — Fill any form with QA test data, based on what each field looks like.
 │   │   ├── mailbox.py  — Test emails: unique addresses for forms, passwords, and reading the QA inbox over IMAP or Mailpit.
 │   │   ├── project.py  — classes: Project
