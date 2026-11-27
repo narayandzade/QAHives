@@ -80,6 +80,14 @@
 .au-brand-word span { color: var(--au-link); }
 .au-brand-text small { margin-top: 3px; color: var(--au-ink-3); font-size: 0.62rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
 
+
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-word { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.035em; color: var(--app-ink); }
+.brand-qa { color: var(--app-brand); }
+.brand-tag { margin-top: 3px; font-size: 0.62rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--app-muted); }
+.app-logo .bi-hexagon-fill { font-size: 1.05rem; }
+
+
 .au-center {
   display: grid;
   flex: 1;
@@ -494,6 +502,8 @@
 @keyframes au-menu { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes au-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-6px); } 40%, 60% { transform: translateX(6px); } }
 @keyframes au-spin { to { transform: rotate(360deg); } }
+
+
 
 @media (max-width: 767.98px) {
   .fm-grid, .fm-roles { grid-template-columns: minmax(0, 1fr); }
