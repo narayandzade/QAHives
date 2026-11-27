@@ -4,6 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}QAHives · Functional QA Automation{% endblock %}</title>
+  <meta name="description" content="{% block description %}QAHives runs automated Playwright checks on your websites (login, registration, checkout and more) and turns the results into clear pass or fail reports.{% endblock %}">
+  <meta name="robots" content="{% block robots %}noindex, nofollow{% endblock %}">
+  <meta name="application-name" content="QAHives">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="QAHives">
+  <meta property="og:title" content="{{ self.title() }}">
+  <meta property="og:description" content="{{ self.description() }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ self.title() }}">
+  <meta name="twitter:description" content="{{ self.description() }}">
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpolygon fill='%234f46e5' points='8,0.5 14.5,4.25 14.5,11.75 8,15.5 1.5,11.75 1.5,4.25'/%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -15,10 +30,12 @@
   {% block head %}{% endblock %}
 </head>
 <body class="app-body">
-  <nav class="navbar navbar-expand-md navbar-dark app-nav sticky-top">
+  <a class="visually-hidden-focusable" href="#main-content">Skip to main content</a>
+
+  <nav class="navbar navbar-expand-md navbar-dark app-nav sticky-top" aria-label="Main navigation">
     <div class="container-xxl">
       <a class="navbar-brand app-brand" href="/">
-        <span class="app-logo"><i class="bi bi-hexagon-fill"></i></span>
+        <span class="app-logo"><i class="bi bi-hexagon-fill" aria-hidden="true"></i></span>
         <span class="brand-text">
           <span class="brand-word"><span class="brand-qa">QA</span>Hives</span>
           <small class="brand-tag d-none d-sm-block">Functional QA, automated.</small>
@@ -29,21 +46,18 @@
       </button>
       <div class="collapse navbar-collapse" id="main-nav">
         <ul class="navbar-nav me-auto gap-md-1 mt-3 mt-md-0">
+          {% set nav_items = [
+            ('dashboard', '/', 'bi-grid-1x2', 'Dashboard'),
+            ('projects', '/projects', 'bi-folder2-open', 'Projects'),
+            ('runs', '/runs', 'bi-play-circle', 'Runs'),
+            ('testcases', '/testcases', 'bi-list-check', 'TestCases'),
+            ('settings', '/settings', 'bi-gear', 'Settings'),
+          ] %}
+          {% for key, href, icon, label in nav_items %}
           <li class="nav-item">
-            <a class="nav-link app-link {% if active == 'dashboard' %}active{% endif %}" href="/"><i class="bi bi-grid-1x2"></i> Dashboard</a>
+            <a class="nav-link app-link{% if active == key %} active{% endif %}" href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}><i class="bi {{ icon }}" aria-hidden="true"></i> {{ label }}</a>
           </li>
-          <li class="nav-item">
-            <a class="nav-link app-link {% if active == 'projects' %}active{% endif %}" href="/projects"><i class="bi bi-folder2-open"></i> Projects</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link app-link {% if active == 'runs' %}active{% endif %}" href="/runs"><i class="bi bi-play-circle"></i> Runs</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link app-link {% if active == 'testcases' %}active{% endif %}" href="/testcases"><i class="bi bi-list-check"></i> TestCases</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link app-link {% if active == 'settings' %}active{% endif %}" href="/settings"><i class="bi bi-gear"></i> Settings</a>
-          </li>
+          {% endfor %}
         </ul>
         <div class="d-flex align-items-center gap-2 mt-3 mt-md-0">
           {% include "_account_menu.html" %}
@@ -52,7 +66,7 @@
     </div>
   </nav>
 
-  <main class="container-xxl app-main">
+  <main id="main-content" class="container-xxl app-main" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
 
