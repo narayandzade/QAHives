@@ -6,10 +6,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.models import GROUP_TITLES, PRIORITIES, ProjectTest, RunResult, TestCase
+from app.models import PRIORITIES, ProjectTest, RunResult, TestCase
 from app.schemas.pointers import cases as suite_cases
 from app.schemas.pointers import group_of, is_pointer
 from app.services import activity
+from app.services.groups import ensure_group, group_titles
 from app.web.templating import templates
 
 router = APIRouter(prefix="/testcases", include_in_schema=False)
@@ -64,11 +65,12 @@ def render_list(
     request: Request, db: Session, error: str | None = None, status_code: int = 200
 ) -> HTMLResponse:
     cases = sorted(db.scalars(select(TestCase)).all(), key=lambda case: case.code)
-    grouped: dict[str, list[TestCase]] = {code: [] for code in GROUP_TITLES}
+    titles = group_titles(db)
+    grouped: dict[str, list[TestCase]] = {code: [] for code in titles}
     for case in cases:
         grouped.setdefault(case.group_code, []).append(case)
     groups = [
-        {"code": code, "title": GROUP_TITLES.get(code, code), "cases": items}
+        {"code": code, "title": titles.get(code, code), "cases": items}
         for code, items in grouped.items()
         if items
     ]
@@ -130,9 +132,11 @@ def create_case(
     if errors:
         values = {"code": code, "priority": priority, "title": title, "expected": expected}
         return render_form(request, None, values, errors, status_code=422)
+    group_code = group_of(cleaned["code"])
+    ensure_group(db, group_code)
     case = TestCase(
         code=cleaned["code"],
-        group_code=group_of(cleaned["code"]),
+        group_code=group_code,
         title=cleaned["title"],
         expected=cleaned["expected"],
         priority=cleaned["priority"],

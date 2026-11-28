@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.run import Run, RunResult
-from app.models.test_case import GROUP_TITLES, TestCase
+from app.models.test_case import TestCase
+from app.services.groups import group_titles
 
 FAILED_STATUSES = ("failed", "error")
 PRIORITY_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
@@ -133,19 +134,20 @@ def build_findings(rows: list[ReportRow]) -> list[Finding]:
     )
 
 
-def build_groups(rows: list[ReportRow]) -> list[GroupSummary]:
+def build_groups(rows: list[ReportRow], titles: dict[str, str]) -> list[GroupSummary]:
     buckets: dict[str, list[ReportRow]] = {}
     for row in rows:
         buckets.setdefault(row.group, []).append(row)
+    order = {code: index for index, code in enumerate(titles)}
     groups = []
-    for code in sorted(buckets):
+    for code in sorted(buckets, key=lambda item: (order.get(item, len(order)), item)):
         items = buckets[code]
         passed = sum(1 for item in items if item.status == "passed")
         failed = sum(1 for item in items if item.status in FAILED_STATUSES)
         groups.append(
             GroupSummary(
                 code=code,
-                title=GROUP_TITLES.get(code, code),
+                title=titles.get(code, code),
                 total=len(items),
                 passed=passed,
                 failed=failed,
@@ -216,6 +218,6 @@ def build_report(db: Session, run_id: int) -> Report | None:
         pass_rate=pass_rate,
         remark=(run.remark or "").strip(),
         rows=rows,
-        groups=build_groups(rows),
+        groups=build_groups(rows, group_titles(db)),
         findings=build_findings(rows),
     )

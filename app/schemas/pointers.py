@@ -1,14 +1,17 @@
 import ast
 import re
+import threading
 import time
 from collections.abc import Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.models.test_case import PRIORITIES
+
 POINTER_RE = re.compile(r"^[A-Z]{2,6}-\d{2,3}$")
 SUITE_DIR = Path(__file__).resolve().parents[2] / "tests" / "suite"
 MAIL_CALLS = frozenset({"wait_for_email", "wait_for_token_mail", "verification_mail", "first_link"})
-PRIORITIES = ("P0", "P1", "P2", "P3")
+DEFAULT_PRIORITY = "P1"
 DEFAULT_LIVE_FORMS = ("register", "login", "contact")
 REFRESH_SECONDS = 2.0
 
@@ -49,7 +52,7 @@ def is_pointer(code) -> bool:
 
 
 def group_of(code: str) -> str:
-    return code.split("-", 1)[0]
+    return code.partition("-")[0]
 
 
 def _literal(node):
@@ -113,7 +116,7 @@ def _read_file(path):
             if name in MAIL_CALLS:
                 uses_mail = True
         doc = [line.strip() for line in (ast.get_docstring(node) or "").splitlines() if line.strip()]
-        priority = _text(options.get("priority"), "P1").upper()
+        priority = _text(options.get("priority"), DEFAULT_PRIORITY).upper()
         feature = options.get("feature")
         live = options.get("live")
         found.append(
@@ -123,7 +126,7 @@ def _read_file(path):
                     code=code,
                     title=_text(options.get("title"), doc[0] if doc else _humanize(node.name)),
                     expected=_text(options.get("expected"), doc[1] if len(doc) > 1 else ""),
-                    priority=priority if priority in PRIORITIES else "P1",
+                    priority=priority if priority in PRIORITIES else DEFAULT_PRIORITY,
                     feature=feature if isinstance(feature, str) and feature else None,
                     required=required,
                     mail=bool(options.get("mail")) or uses_mail,
@@ -139,10 +142,24 @@ def _read_file(path):
     return [case for _, case in found]
 
 
-def _scan():
+def _suite_files():
+    return sorted(SUITE_DIR.rglob("test_*.py"))
+
+
+def _signature(files):
+    items = []
+    for path in files:
+        try:
+            items.append((str(path), path.stat().st_mtime_ns))
+        except OSError:
+            continue
+    return tuple(items)
+
+
+def _scan(files):
     cases = {}
     duplicates = []
-    for path in sorted(SUITE_DIR.rglob("test_*.py")):
+    for path in files:
         for case in _read_file(path):
             if case.code in cases:
                 duplicates.append(case.code)
@@ -177,29 +194,26 @@ def _build(cases, duplicates):
     )
 
 
-def _signature():
-    items = []
-    for path in sorted(SUITE_DIR.rglob("test_*.py")):
-        try:
-            items.append((str(path), path.stat().st_mtime_ns))
-        except OSError:
-            continue
-    return tuple(items)
-
-
 _state = {"signature": None, "checked": 0.0, "snapshot": None}
+_lock = threading.Lock()
 
 
 def snapshot() -> Snapshot:
-    now = time.monotonic()
-    if _state["snapshot"] is not None and now - _state["checked"] < REFRESH_SECONDS:
-        return _state["snapshot"]
-    signature = _signature()
-    if _state["snapshot"] is None or signature != _state["signature"]:
-        _state["snapshot"] = _build(*_scan())
-        _state["signature"] = signature
-    _state["checked"] = now
-    return _state["snapshot"]
+    current = _state["snapshot"]
+    if current is not None and time.monotonic() - _state["checked"] < REFRESH_SECONDS:
+        return current
+    with _lock:
+        current = _state["snapshot"]
+        if current is not None and time.monotonic() - _state["checked"] < REFRESH_SECONDS:
+            return current
+        files = _suite_files()
+        signature = _signature(files)
+        if current is None or signature != _state["signature"]:
+            current = _build(*_scan(files))
+            _state["snapshot"] = current
+            _state["signature"] = signature
+        _state["checked"] = time.monotonic()
+        return current
 
 
 class _SetView(Set):
@@ -261,7 +275,8 @@ def case(code: str) -> Case | None:
 
 
 def feature_for(code: str) -> str | None:
-    return CODE_FEATURE.get(code) or GROUP_FEATURE.get(group_of(code))
+    current = snapshot()
+    return current.code_feature.get(code) or current.group_feature.get(group_of(code))
 
 
 def is_manual(code: str) -> bool:
@@ -272,16 +287,17 @@ def is_manual(code: str) -> bool:
 def audit(codes: list[str]) -> dict[str, list[str]]:
     known = set(codes)
     registry = snapshot()
+    suite = set(registry.cases)
     problems: dict[str, list[str]] = {}
-    bad = sorted({code for code in [*codes, *registry.cases] if not is_pointer(code)})
+    bad = sorted(code for code in known | suite if not is_pointer(code))
     if bad:
         problems["bad_format"] = bad
     if registry.duplicates:
         problems["duplicate_test_id"] = sorted(set(registry.duplicates))
-    without_test = sorted(known - set(registry.cases))
+    without_test = sorted(known - suite)
     if without_test:
         problems["code_without_test"] = without_test
-    not_in_db = sorted(set(registry.cases) - known)
+    not_in_db = sorted(suite - known)
     if not_in_db:
         problems["test_not_in_db"] = not_in_db
     return problems

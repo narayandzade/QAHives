@@ -1,18 +1,22 @@
 import re
 import secrets
+from collections import Counter
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.pointers import (
     CAPTCHA_FEATURE_POINTERS,
-    GROUP_FEATURE,
+    GROUP_FEATURE,  # noqa: F401
     MAIL_POINTERS,
     PRODUCTION_ALLOWED,
     feature_for,
     group_of,
     is_pointer,
 )
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+BASE_URL_RE = re.compile(r"^https?://[^/\s]+(/[^\s]*)?$")
 
 FEATURE_PATHS = {
     "register": ["register"],
@@ -107,7 +111,7 @@ class TestUserConfig(BaseModel):
     @classmethod
     def check_email(cls, value: str) -> str:
         value = value.strip()
-        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", value):
+        if not EMAIL_RE.match(value):
             raise ValueError("test_user.email must be a valid email address")
         return value
 
@@ -171,9 +175,14 @@ class SiteConfig(BaseModel):
     @classmethod
     def normalize_base_url(cls, value: str) -> str:
         value = value.strip().rstrip("/")
-        if not re.match(r"^https?://[^/\s]+(/[^\s]*)?$", value):
+        if not BASE_URL_RE.match(value):
             raise ValueError("base_url must be like https://example.com or https://example.com/app")
         return value
+
+    @field_validator("features")
+    @classmethod
+    def normalize_features(cls, value: list[str]) -> list[str]:
+        return list(dict.fromkeys(item.strip().lower() for item in value if item and item.strip()))
 
     @field_validator("pointers")
     @classmethod
@@ -182,7 +191,7 @@ class SiteConfig(BaseModel):
         invalid = [item for item in cleaned if not is_pointer(item)]
         if invalid:
             raise ValueError(f"unknown pointer format: {', '.join(invalid)}")
-        duplicates = sorted({item for item in cleaned if cleaned.count(item) > 1})
+        duplicates = sorted(item for item, count in Counter(cleaned).items() if count > 1)
         if duplicates:
             raise ValueError(f"duplicate pointers: {', '.join(duplicates)}")
         return cleaned
@@ -190,6 +199,9 @@ class SiteConfig(BaseModel):
     @model_validator(mode="after")
     def check_consistency(self):
         problems = []
+        features = set(self.features)
+        mail_missing = self.mail.provider == "none"
+        production = self.env == "production"
 
         for feature in self.features:
             for key in FEATURE_PATHS.get(feature, []):
@@ -199,11 +211,11 @@ class SiteConfig(BaseModel):
                 if key not in self.selectors:
                     problems.append(f"feature '{feature}' needs selectors.{key}")
 
-        if "captcha" in self.features and not self.captcha:
+        if "captcha" in features and not self.captcha:
             problems.append("feature 'captcha' needs a captcha block")
-        if "payment" in self.features and not self.payment:
+        if "payment" in features and not self.payment:
             problems.append("feature 'payment' needs a payment block")
-        if "verify" in self.features and self.mail.provider == "none":
+        if "verify" in features and mail_missing:
             problems.append("feature 'verify' needs mail.provider mailpit or imap")
         if self.payment and self.env != "staging":
             problems.append("payment is allowed only when env is staging")
@@ -213,20 +225,20 @@ class SiteConfig(BaseModel):
         ):
             problems.append("captcha_keys secrets other than the official test secrets are allowed only when env is staging")
 
+        register_selectors_reported = False
         for pointer in self.pointers:
             required = feature_for(pointer)
-            if required and required not in self.features:
+            if required and required not in features:
                 problems.append(f"{pointer} needs feature '{required}'")
-            if pointer in CAPTCHA_FEATURE_POINTERS and "captcha" not in self.features:
+            if pointer in CAPTCHA_FEATURE_POINTERS and "captcha" not in features:
                 problems.append(f"{pointer} needs feature 'captcha'")
-            if pointer in MAIL_POINTERS and self.mail.provider == "none":
+            if pointer in MAIL_POINTERS and mail_missing:
                 problems.append(f"{pointer} needs mail.provider mailpit or imap")
-            if group_of(pointer) == "REG" and pointer != "REG-01":
-                for key in REGISTER_SELECTORS:
-                    message = f"register pointers need selectors.{key}"
-                    if key not in self.selectors and message not in problems:
-                        problems.append(message)
-            if self.env == "production" and pointer not in PRODUCTION_ALLOWED:
+            if not register_selectors_reported and group_of(pointer) == "REG" and pointer != "REG-01":
+                missing = [key for key in REGISTER_SELECTORS if key not in self.selectors]
+                problems.extend(f"register pointers need selectors.{key}" for key in missing)
+                register_selectors_reported = True
+            if production and pointer not in PRODUCTION_ALLOWED:
                 problems.append(f"{pointer} is not allowed on production")
 
         if problems:

@@ -9,9 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.models import ENVS, GROUP_TITLES, STACKS, Project, ProjectTest, Run, TestCase
+from app.models import ENVS, STACKS, Project, ProjectTest, Run, TestCase
 from app.schemas.site import config_template
 from app.services import activity
+from app.services.groups import group_titles
 from app.services.site_config import ensure_register, get_pointers, get_selected, set_pointers, site_errors
 from app.services.site_sync import queue_sync, user_edit_locks
 from app.services.worker import run_dir
@@ -49,12 +50,14 @@ def pointer_states(db: Session, project_id: int) -> dict[str, dict]:
 
 def testcases_groups(db: Session) -> list[dict]:
     cases = db.scalars(select(TestCase).where(TestCase.is_active.is_(True)).order_by(TestCase.id)).all()
+    titles = group_titles(db)
     grouped: dict[str, list[TestCase]] = {}
     for case in cases:
         grouped.setdefault(case.group_code, []).append(case)
+    order = {code: index for index, code in enumerate(titles)}
     return [
-        {"code": code, "title": GROUP_TITLES.get(code, code), "cases": items}
-        for code, items in grouped.items()
+        {"code": code, "title": titles.get(code, code), "cases": grouped[code]}
+        for code in sorted(grouped, key=lambda item: (order.get(item, len(order)), item))
     ]
 
 

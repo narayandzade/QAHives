@@ -1,0 +1,18 @@
+{
+  "LOG": {"title": "Login", "order": 10},
+  "REG": {"title": "Register and email verification", "order": 20},
+  "PWD": {"title": "Password reset", "order": 25},
+  "CON": {"title": "Contact us", "order": 30},
+  "PRD": {"title": "Product and listing", "order": 40},
+  "CRT": {"title": "Cart", "order": 50},
+  "SVC": {"title": "Service page", "order": 60},
+  "CHK": {"title": "Checkout", "order": 70},
+  "PAY": {"title": "Payment full flow", "order": 80},
+  "PSU": {"title": "Payment success", "order": 90},
+  "PFL": {"title": "Payment failure", "order": 100},
+  "CCH": {"title": "Currency change", "order": 110},
+  "CDF": {"title": "Available and default currency", "order": 120},
+  "AI": {"title": "AI features", "order": 130},
+  "SEC": {"title": "Security", "order": 140},
+  "UI": {"title": "UI and responsive", "order": 150}
+}

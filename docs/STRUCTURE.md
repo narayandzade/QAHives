@@ -1,6 +1,6 @@
 # Project structure: QAHives
 
-Generated 2026-11-27 12:16 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-11-28 10:33 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
 Summary: 112 files, 80 python files (14362 lines), 17 html, 6 css, 2 js.
 
@@ -74,7 +74,7 @@ QAHives/
 │   ├── web/
 │   │   ├── static/
 │   │   │   ├── css/
-│   │   │   │   ├── auth.css  — 526 lines
+│   │   │   │   ├── auth.css  — 536 lines
 │   │   │   │   ├── dashboard.css  — 451 lines
 │   │   │   │   ├── main.css  — 483 lines
 │   │   │   │   ├── run_detail.css  — 363 lines
@@ -86,7 +86,7 @@ QAHives/
 │   │   ├── templates/
 │   │   │   ├── _account_menu.html  — standalone page
 │   │   │   ├── activity.html  — extends base.html; blocks: title, content
-│   │   │   ├── base.html  — standalone page; blocks: title, head, content, scripts
+│   │   │   ├── base.html  — standalone page; blocks: title, description, robots, head, content, scripts
 │   │   │   ├── dashboard.html  — extends base.html; blocks: title, head, content
 │   │   │   ├── email_report.html  — standalone page
 │   │   │   ├── login.html  — standalone page; title: Sign in · QAHives
@@ -228,7 +228,7 @@ QAHives/
 |---|---|
 | `app/web/templates/_account_menu.html` | standalone page |
 | `app/web/templates/activity.html` | extends base.html; blocks: title, content |
-| `app/web/templates/base.html` | standalone page; blocks: title, head, content, scripts |
+| `app/web/templates/base.html` | standalone page; blocks: title, description, robots, head, content, scripts |
 | `app/web/templates/dashboard.html` | extends base.html; blocks: title, head, content |
 | `app/web/templates/email_report.html` | standalone page |
 | `app/web/templates/login.html` | standalone page; title: Sign in · QAHives |
