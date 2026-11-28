@@ -1,8 +1,8 @@
 # Project structure: QAHives
 
-Generated 2026-11-28 10:33 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-11-28 11:34 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
-Summary: 112 files, 80 python files (14362 lines), 17 html, 6 css, 2 js.
+Summary: 117 files, 84 python files (14711 lines), 17 html, 6 css, 2 js.
 
 ## Dependencies
 
@@ -29,7 +29,9 @@ QAHives/
 │   ├── versions/
 │   │   ├── a1f4c9d2b7e0_add_run_remark.py  — functions: has_column, upgrade, downgrade
 │   │   ├── c7d2e91f4b3a_add_users.py  — functions: has_table, upgrade, downgrade
-│   │   └── cca1c3ee4092_add_activity_log.py  — functions: has_table, upgrade, downgrade
+│   │   ├── cca1c3ee4092_add_activity_log.py  — functions: has_table, upgrade, downgrade
+│   │   ├── d4e8a1b6c3f2_standardize_indexes.py  — standardize indexes and constraints
+│   │   └── e5f9b2c7d4a1_add_test_groups.py  — add test_groups table and link test_cases.group_code
 │   ├── env.py  — functions: run_migrations_offline, run_migrations_online
 │   ├── README
 │   └── script.py.mako  — 28 lines
@@ -42,15 +44,16 @@ QAHives/
 │   │   ├── credentials.py  — functions: get_login
 │   │   ├── db.py  — classes: Base; functions: get_db
 │   │   ├── security.py  — functions: load_key, hash_password, verify_password, password_stamp, sign, unsign
-│   │   └── seed.py  — functions: seed_test_cases
+│   │   └── seed.py  — Idempotent seed: syncs test groups and test cases from the suite into the DB.
 │   ├── models/
 │   │   ├── __init__.py
-│   │   ├── activity.py  — classes: Activity; functions: utcnow
+│   │   ├── activity.py  — classes: Activity
+│   │   ├── mixins.py  — Shared building blocks for all models, so every table follows the same conventions.
 │   │   ├── project.py  — classes: Project
 │   │   ├── project_test.py  — classes: ProjectTest
 │   │   ├── run.py  — classes: Run, RunResult
 │   │   ├── setting.py  — classes: Setting
-│   │   ├── test_case.py  — classes: TestCase
+│   │   ├── test_case.py  — classes: TestGroup, TestCase
 │   │   └── user.py  — classes: User
 │   ├── schemas/
 │   │   ├── __init__.py
@@ -63,6 +66,7 @@ QAHives/
 │   │   ├── discover.py  — Auto-discover page paths, form selectors, captcha and the shop flow of a site and store them in the DB.
 │   │   ├── discover_flow.py  — Walk a site's shop flow and report its route chain: product, cart, checkout, payment.
 │   │   ├── export.py  — functions: clip, status_hex, summary_pairs, result_cells, group_cells, finding_cells +7
+│   │   ├── groups.py  — functions: group_titles, ensure_group
 │   │   ├── mailer.py  — classes: MailError; functions: parse_recipients, subject_line, clip, error_summary, codes_label, text_body +5
 │   │   ├── provision.py  — functions: detect_captcha, compute_features, runnable_codes, provision, main
 │   │   ├── report.py  — classes: ReportRow, GroupSummary, Finding, Report; functions: stamp, format_seconds, run_duration, actual_result, issue…
@@ -152,9 +156,10 @@ QAHives/
 │   │   │   └── test_checkout.py  — functions: test_checkout_page_opens, test_checkout_summary_matches_cart, test_checkout_empty_required_fields, test_chec…
 │   │   ├── contact/
 │   │   │   └── test_contact_form.py  — functions: path_of, env_flag, test_mode_enabled, enable_hcaptcha_test_key, body_text, listed +27
-│   │   └── product/
-│   │       ├── test_cart.py  — functions: test_add_product_to_cart, test_cart_shows_added_item, test_change_quantity, test_remove_product, test_empty_…
-│   │       └── test_products.py  — functions: test_listing_page_loads, test_product_detail_opens_from_listing, test_price_consistent, test_search_returns_…
+│   │   ├── product/
+│   │   │   ├── test_cart.py  — functions: test_add_product_to_cart, test_cart_shows_added_item, test_change_quantity, test_remove_product, test_empty_…
+│   │   │   └── test_products.py  — functions: test_listing_page_loads, test_product_detail_opens_from_listing, test_price_consistent, test_search_returns_…
+│   │   └── groups.json  — 18 lines
 │   └── conftest.py  — classes: Credentials; functions: pytest_addoption, pytest_configure, pytest_collection_modifyitems, project, credential…
 ├── .gitignore
 ├── alembic.ini  — 149 lines
@@ -215,12 +220,13 @@ QAHives/
 |---|---|---|---|
 | `activity_log` | `Activity` | `app/models/activity.py` | id, user_id, actor, action, entity_type, entity_id, project_id, detail, ip, created_at |
 | `project_tests` | `ProjectTest` | `app/models/project_test.py` | project_id, test_case_id, applicable, status, last_result, last_run_at, notes |
-| `projects` | `Project` | `app/models/project.py` | id, slug, name, stack, env, base_url, config, is_active, created_at |
+| `projects` | `Project` | `app/models/project.py` | id, slug, name, stack, env, base_url, config, is_active |
 | `run_results` | `RunResult` | `app/models/run.py` | id, run_id, test_case_id, browser, status, duration_ms, error_message |
 | `runs` | `Run` | `app/models/run.py` | id, project_id, trigger_type, scope, status, queued_at, started_at, finished_at, summary, log, remark |
-| `settings` | `Setting` | `app/models/setting.py` | key, value |
+| `settings` | `Setting` | `app/models/setting.py` | key, value, updated_at |
 | `test_cases` | `TestCase` | `app/models/test_case.py` | id, code, group_code, title, expected, priority, is_active |
-| `users` | `User` | `app/models/user.py` | id, username, email, full_name, password_hash, role, is_active, failed_attempts, locked_until, last_login_at, created_at |
+| `test_groups` | `TestGroup` | `app/models/test_case.py` | code, title, sort_order, is_active |
+| `users` | `User` | `app/models/user.py` | id, username, email, full_name, password_hash, role, is_active, failed_attempts, locked_until, last_login_at |
 
 ## Templates
 
@@ -369,26 +375,29 @@ QAHives/
 - `alembic/versions/a1f4c9d2b7e0_add_run_remark.py` → `alembic`
 - `alembic/versions/c7d2e91f4b3a_add_users.py` → `alembic`
 - `alembic/versions/cca1c3ee4092_add_activity_log.py` → `alembic`
+- `alembic/versions/d4e8a1b6c3f2_standardize_indexes.py` → `alembic`
+- `alembic/versions/e5f9b2c7d4a1_add_test_groups.py` → `alembic`
 - `app/core/db.py` → `app.core.config`
 - `app/core/seed.py` → `app.models`, `app.schemas.pointers`
 - `app/main.py` → `app.core.db`, `app.core.seed`, `app.services.worker`, `app.web`, `app.web.auth`, `app.web.routes`
 - `app/models/__init__.py` → `app.models.activity`, `app.models.project`, `app.models.project_test`, `app.models.run`, `app.models.setting`, `app.models.test_case`, `app.models.user`
-- `app/models/activity.py` → `app.core.db`
-- `app/models/project.py` → `app.core.db`
+- `app/models/activity.py` → `app.core.db`, `app.models.mixins`
+- `app/models/project.py` → `app.core.db`, `app.models.mixins`
 - `app/models/project_test.py` → `app.core.db`
-- `app/models/run.py` → `app.core.db`
-- `app/models/setting.py` → `app.core.db`
+- `app/models/run.py` → `app.core.db`, `app.models.mixins`
+- `app/models/setting.py` → `app.core.db`, `app.models.mixins`
 - `app/models/test_case.py` → `app.core.db`
-- `app/models/user.py` → `app.core.db`
-- `app/schemas/pointers.py` → `app.core.db`, `app.models`
+- `app/models/user.py` → `app.core.db`, `app.models.mixins`
+- `app/schemas/pointers.py` → `app.core.db`, `app.models`, `app.models.test_case`
 - `app/schemas/site.py` → `app.schemas.pointers`
 - `app/services/activity.py` → `app.core.db`, `app.models.activity`, `app.models.project`, `app.models.run`, `app.services`
 - `app/services/auth.py` → `app.core.security`, `app.models.user`
 - `app/services/discover.py` → `app.core.db`, `app.models.project`, `app.schemas.site`, `app.services.discover_flow`
 - `app/services/export.py` → `app.services.report`
+- `app/services/groups.py` → `app.models`
 - `app/services/mailer.py` → `app.services`, `app.services.report`, `app.services.settings`
 - `app/services/provision.py` → `app.core.db`, `app.core.seed`, `app.models`, `app.schemas.pointers`, `app.schemas.site`, `app.services.discover`, `app.services.site_config`
-- `app/services/report.py` → `app.models.project`, `app.models.run`, `app.models.test_case`
+- `app/services/report.py` → `app.models.project`, `app.models.run`, `app.models.test_case`, `app.services.groups`
 - `app/services/runner.py` → `app.core.db`, `app.models`, `app.services`, `app.services.provision`, `app.services.site_config`
 - `app/services/settings.py` → `app.models.setting`
 - `app/services/site_config.py` → `app.core.db`, `app.models`, `app.schemas.site`
@@ -396,11 +405,11 @@ QAHives/
 - `app/services/worker.py` → `app.core.db`, `app.models`, `app.services`, `app.services.runner`, `app.services.site_config`
 - `app/web/activity.py` → `app.core.db`, `app.models.test_case`, `app.models.user`, `app.services`, `app.web.templating`
 - `app/web/auth.py` → `app.core.db`, `app.core.security`, `app.models.user`, `app.services`, `app.web.activity`, `app.web.templating`, `app.web.users`
-- `app/web/projects.py` → `app.core.db`, `app.models`, `app.schemas.site`, `app.services`, `app.services.site_config`, `app.services.site_sync`, `app.services.worker`, `app.web.templating`
+- `app/web/projects.py` → `app.core.db`, `app.models`, `app.schemas.site`, `app.services`, `app.services.groups`, `app.services.site_config`, `app.services.site_sync`, `app.services.worker`, `app.web.templating`
 - `app/web/routes.py` → `app.core.db`, `app.models`, `app.services`, `app.web.templating`
 - `app/web/runs.py` → `app.core.db`, `app.models`, `app.services`, `app.services.report`, `app.services.site_config`, `app.services.worker`, `app.web.templating`
 - `app/web/settings.py` → `app.core.db`, `app.services`, `app.web.templating`
-- `app/web/testcases.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.services`, `app.web.templating`
+- `app/web/testcases.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.services`, `app.services.groups`, `app.web.templating`
 - `app/web/users.py` → `app.core.db`, `app.models.user`, `app.services`, `app.web.templating`
 - `tests/helpers/ai/actions.py` → `tests.helpers.ai.placeholders`, `tests.helpers.ai.safety`, `tests.helpers.shop`
 - `tests/helpers/ai/agent.py` → `tests.helpers.ai.actions`, `tests.helpers.ai.config`, `tests.helpers.ai.models`, `tests.helpers.ai.observer`, `tests.helpers.ai.placeholders`, `tests.helpers.ai.providers.base`, `tests.helpers.ai.providers.factory`, `tests.helpers.shop`
