@@ -197,7 +197,7 @@ def build_report(db: Session, run_id: int) -> Report | None:
 
     return Report(
         run_id=run.id,
-        filename=f"mastermind-{project.slug}-run-{run.id}",
+        filename=f"qahives-{project.slug}-run-{run.id}",
         project_name=project.name,
         project_url=project.base_url,
         env=project.env,

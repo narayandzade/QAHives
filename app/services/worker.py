@@ -24,7 +24,7 @@ RUN_TIMEOUT_SECONDS = 1800
 OUTCOME_ORDER = ["error", "failed", "passed", "skipped"]
 SUMMARY_KEYS = ("total", "passed", "failed", "error", "skipped", "p0_failed")
 
-logger = logging.getLogger("mastermind.worker")
+logger = logging.getLogger("qahives.worker")
 
 _lock = threading.Lock()
 _processes: dict[int, subprocess.Popen] = {}
@@ -313,7 +313,7 @@ def run_loop(stop: threading.Event) -> None:
 
 def start_worker() -> threading.Event:
     stop = threading.Event()
-    threading.Thread(target=run_loop, args=(stop,), name="mastermind-worker", daemon=True).start()
+    threading.Thread(target=run_loop, args=(stop,), name="qahives-worker", daemon=True).start()
     return stop
 
 
