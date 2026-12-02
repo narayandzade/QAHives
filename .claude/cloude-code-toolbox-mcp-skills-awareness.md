@@ -1,6 +1,6 @@
 # Claude Code ToolBox — MCP & Skills awareness
 
-_Generated: 2026-11-26T11:01:02.245Z_
+_Generated: 2026-12-02T07:44:52.621Z_
 
 ## How to use this report
 
@@ -15,7 +15,7 @@ _Generated: 2026-11-26T11:01:02.245Z_
 
 Workspace `mcp.json` _(folder: QAHives)_
 
-- **/Users/gadgetzone/Desktop/QAHives/.mcp.json** — _File missing_
+- **/Users/gadgetzone/Desktop/SH/QAHives/.mcp.json** — _File missing_
 
 _No active workspace servers in mcp.json._
 
