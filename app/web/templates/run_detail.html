@@ -107,6 +107,7 @@
 <script>
   (function () {
     var runId = document.getElementById("run-root").dataset.runId;
+    var appBase = window.location.pathname.replace(/\/runs\/.*$/, "");
     var badge = document.getElementById("status-badge");
     var progress = document.getElementById("progress");
     var body = document.getElementById("results-body");
@@ -319,7 +320,7 @@
     logCopy.addEventListener("click", function () { copyText(logBox.textContent, logCopy); });
 
     function poll() {
-      fetch("/runs/" + runId + "/state", { cache: "no-store" })
+      fetch(appBase + "/runs/" + runId + "/state", { cache: "no-store" })
         .then(function (response) { return response.json(); })
         .then(function (state) {
           render(state);

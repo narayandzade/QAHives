@@ -90,6 +90,7 @@
   <script>
     (function () {
       var runId = document.body.dataset.runId;
+      var appBase = window.location.pathname.replace(/\/runs\/.*$/, "");
       var frame = document.getElementById("frame");
       var note = document.getElementById("note");
       var noteText = document.getElementById("note-text");
@@ -187,7 +188,7 @@
           busy = false;
         };
         next.onerror = function () { busy = false; };
-        next.src = "/runs/" + runId + "/frame?t=" + Date.now();
+        next.src = appBase + "/runs/" + runId + "/frame?t=" + Date.now();
       }
 
       function renderResults(results) {
@@ -323,7 +324,7 @@
       }
 
       function poll() {
-        fetch("/runs/" + runId + "/state", { cache: "no-store" })
+        fetch(appBase + "/runs/" + runId + "/state", { cache: "no-store" })
           .then(function (response) { return response.json(); })
           .then(function (state) {
             render(state);
