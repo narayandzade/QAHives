@@ -14,12 +14,24 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Check SSH secrets
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          [ -n "$SSH_HOST" ] && echo "SSH_HOST: SET" || echo "SSH_HOST: MISSING"
+          [ -n "$SSH_USER" ] && echo "SSH_USER: SET" || echo "SSH_USER: MISSING"
+          [ -n "$SSH_PORT" ] && echo "SSH_PORT: SET" || echo "SSH_PORT: MISSING"
+          [ -n "$SSH_KEY" ] && echo "SSH_KEY: SET" || echo "SSH_KEY: MISSING"
+
       - name: Deploy on the server
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
-          port: ${{ secrets.SSH_PORT }}
+          port: 22
           key: ${{ secrets.SSH_KEY }}
           script_stop: true
           script: |
