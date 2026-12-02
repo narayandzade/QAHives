@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Doctor report {{ report.id }} · QAHives{% endblock %}
+{% block content %}
+{% set tones = {"applied": "success", "restored": "success", "failed": "danger", "unchanged": "secondary", "skipped": "secondary"} %}
+<a class="back-link" href="/doctor"><i class="bi bi-arrow-left"></i> Back to Doctor</a>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3">
+  <h1 class="h4 mb-0">
+    Report {{ report.id }}
+    {% if report.rolled_back %}<span class="badge text-bg-secondary ms-2">rolled back</span>{% endif %}
+  </h1>
+  <span class="text-muted">{{ report.created }}</span>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header"><strong>Summary</strong></div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr><th>Site</th><th>Version</th><th>Errors before</th><th>Errors after</th><th>Warnings before</th><th>Warnings after</th></tr>
+      </thead>
+      <tbody>
+        {% for s in report.sites %}
+        <tr>
+          <td><strong>{{ s.site }}</strong></td>
+          <td>{{ s.version }}</td>
+          <td>{{ s.before.error }}</td>
+          <td>{{ s.after.error }}</td>
+          <td>{{ s.before.warn }}</td>
+          <td>{{ s.after.warn }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header"><strong>What was done</strong></div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr><th>Site</th><th>Issue</th><th>File</th><th>Status</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+        {% for a in report.actions %}
+        <tr>
+          <td>{{ a.site }}</td>
+          <td><span class="badge text-bg-light me-1">{{ a.code }}</span>{{ a.title }}</td>
+          <td class="small text-muted">{{ a.file }}</td>
+          <td><span class="badge text-bg-{{ tones[a.status] }}">{{ a.status }}</span></td>
+          <td class="small">{{ a.detail }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if report.manifest and not report.rolled_back %}
+<form method="post" action="/doctor/reports/{{ report.id }}/rollback" class="mb-4" data-confirm="The original files from before this report are restored. Files you changed afterwards are left untouched." data-confirm-title="Roll back this report?" data-confirm-button="Roll back" data-confirm-tone="warning">
+  <button class="btn btn-outline-danger" type="submit"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Roll back all changes</button>
+</form>
+{% endif %}
+
+{% if report.rollback %}
+<div class="card">
+  <div class="card-header"><strong>Rollback result</strong>{% if report.rolled_back_at %} <span class="text-muted small">{{ report.rolled_back_at }}</span>{% endif %}</div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr><th>Site</th><th>File</th><th>Status</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+        {% for r in report.rollback %}
+        <tr>
+          <td>{{ r.site }}</td>
+          <td class="small text-muted">{{ r.file }}</td>
+          <td><span class="badge text-bg-{{ tones[r.status] }}">{{ r.status }}</span></td>
+          <td class="small">{{ r.detail }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

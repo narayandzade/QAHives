@@ -10,7 +10,7 @@ from starlette.responses import Response
 from app.core.db import Base, SessionLocal, engine
 from app.core.seed import seed_test_cases
 from app.services.worker import fail_stale_runs, start_worker
-from app.web import testcases, projects, runs, settings
+from app.web import testcases, projects, runs, settings, doctor
 from app.web.routes import router as web_router
 
 STATIC_DIR = Path(__file__).parent / "web" / "static"
@@ -39,6 +39,7 @@ app.include_router(projects.router)
 app.include_router(testcases.router)
 app.include_router(runs.router)
 app.include_router(settings.router)
+app.include_router(doctor.router)
 install(app)
 
 

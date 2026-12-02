@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Doctor · QAHives{% endblock %}
+{% block content %}
+{% set tones = {"error": "danger", "warn": "warning", "info": "secondary", "ok": "success"} %}
+<h1 class="h4 mb-3"><i class="bi bi-heart-pulse" aria-hidden="true"></i> Doctor</h1>
+
+{% if not sites %}
+<div class="alert alert-warning">No sites configured. Create sites.json in the project root.</div>
+{% else %}
+<form method="post" action="/doctor/scan" class="card mb-4">
+  <div class="card-header"><strong>1. Select sites to scan</strong></div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th style="width:2.5rem"><input class="form-check-input" type="checkbox" data-check-all=".site-box" aria-label="Select all sites"></th>
+          <th>Site</th>
+          <th>URL</th>
+          <th>Path</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sites %}
+        <tr>
+          <td><input class="form-check-input site-box" type="checkbox" name="sites" value="{{ s.name }}"{% if s.name in selected %} checked{% endif %}></td>
+          <td><strong>{{ s.name }}</strong></td>
+          <td>{{ s.url }}</td>
+          <td class="text-muted small">{{ s.path }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer text-end">
+    <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Scan selected</button>
+  </div>
+</form>
+{% endif %}
+
+{% if scans %}
+<form method="post" action="/doctor/apply" data-confirm="A backup of every changed file is taken first. You can roll back from the report." data-confirm-title="Apply fixes?" data-confirm-button="Apply fixes" data-confirm-tone="warning">
+  <h2 class="h5 mb-3">2. Choose fixes</h2>
+  {% for scan in scans %}
+  <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span>
+        <input class="form-check-input me-2" type="checkbox" data-check-all=".fix-{{ scan.site.name }}" aria-label="Select all fixes for {{ scan.site.name }}" checked>
+        <strong>{{ scan.site.name }}</strong>
+      </span>
+      <span class="text-muted small">{{ scan.version }}</span>
+    </div>
+    <ul class="list-group list-group-flush">
+      {% for i in scan["items"] %}
+      <li class="list-group-item d-flex gap-3">
+        <div class="pt-1" style="width:1.5rem">
+          {% if i.edits %}
+          <input class="form-check-input fix-{{ scan.site.name }}" type="checkbox" name="fix" value="{{ scan.site.name }}|{{ i.code }}"{% if i.level in ["error", "warn"] %} checked{% endif %}>
+          {% endif %}
+        </div>
+        <div class="flex-grow-1">
+          <span class="badge text-bg-{{ tones[i.level] }} me-1">{{ i.level }}</span>
+          <span class="badge text-bg-light me-1">{{ i.code }}</span>
+          <strong>{{ i.title }}</strong>
+          {% if i.edits %}
+          <span class="badge text-bg-success ms-1">auto-fix</span>
+          {% elif i.level in ["error", "warn"] %}
+          <span class="badge text-bg-secondary ms-1">manual</span>
+          {% endif %}
+          {% if i.detail %}<div class="small text-muted mt-1">{{ i.detail }}</div>{% endif %}
+          {% if i.fix %}<div class="small mt-1"><strong>Fix:</strong> {{ i.fix }}</div>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+  <div class="text-end mb-4">
+    <button class="btn btn-danger" type="submit"><i class="bi bi-wrench-adjustable" aria-hidden="true"></i> Apply selected fixes</button>
+  </div>
+</form>
+{% endif %}
+
+<div class="card">
+  <div class="card-header"><strong>Reports</strong></div>
+  {% if reports %}
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr><th>Report</th><th>Created</th><th>Sites</th><th>Applied</th><th>Failed</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for r in reports %}
+        <tr>
+          <td><a href="/doctor/reports/{{ r.id }}">{{ r.id }}</a></td>
+          <td>{{ r.created }}</td>
+          <td>{{ r.sites }}</td>
+          <td>{{ r.applied }}</td>
+          <td>{{ r.failed }}</td>
+          <td>{% if r.rolled_back %}<span class="badge text-bg-secondary">rolled back</span>{% else %}<span class="badge text-bg-success">active</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-muted">No reports yet.</div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll("[data-check-all]").forEach(function (box) {
+    box.addEventListener("change", function () {
+      document.querySelectorAll(box.dataset.checkAll).forEach(function (item) {
+        item.checked = box.checked;
+      });
+    });
+  });
+</script>
+{% endblock %}
