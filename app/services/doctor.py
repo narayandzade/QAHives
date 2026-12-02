@@ -2,22 +2,25 @@ import hashlib
 import json
 import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
+from dotenv import dotenv_values
+
 ROOT = Path(__file__).resolve().parents[2]
-SITES_FILE = ROOT / "sites.json"
+ENV_FILE = ROOT / ".env"
 DATA_DIR = Path.home() / "qahives_doctor"
 REPORTS_DIR = DATA_DIR / "reports"
 BACKUPS_DIR = DATA_DIR / "backups"
+SCAN_DEPTH = 2
+SKIP_DIRS = {"vendor", "node_modules", "storage", "public", "cgi-bin", "tmp", "cache", "logs"}
 
 Transform = Callable[[str], str]
 Edit = tuple[str, Transform]
 
 LEVELS = {"error": 0, "warn": 1, "info": 2, "ok": 3}
-SITE_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 REPORT_ID = re.compile(r"^\d{8}-\d{6}$")
 LOG_ERROR = re.compile(r"^\[[\d\- :]+\]\s+\w+\.ERROR:\s*(.+)$", re.M)
 OPEN_FORM = re.compile(r"<form\b(?:\{\{.*?\}\}|\{!!.*?!!\}|\{(?![{!])|[^>{])*?>", re.S | re.I)
@@ -28,6 +31,7 @@ CSRF_TOKEN = re.compile(r"""@csrf|csrf_field\s*\(|csrf_token\s*\(|name\s*=\s*["'
 ABSOLUTE_LINK = re.compile(r"""(?:href|src|action)=["']/(?!/)""")
 SESSION_COOKIE_LITERAL = re.compile(r"""(['"]cookie['"]\s*=>\s*)(['"][^'"]*['"])(\s*,)""")
 SESSION_PATH_LITERAL = re.compile(r"""(['"]path['"]\s*=>\s*)(['"][^'"]*['"])(\s*,)""")
+LOCAL_HOST = re.compile(r"(localhost|127\.0\.0\.1|\.test$|\.local$)", re.I)
 
 
 def finding(level, code, title, detail="", fix="", edits: list[Edit] | None = None):
@@ -59,20 +63,69 @@ def slug(value):
     return re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
 
 
-def load_sites():
-    if not SITES_FILE.is_file():
-        return []
+def is_laravel(path: Path) -> bool:
+    return (path / "artisan").is_file() and (path / "bootstrap" / "app.php").is_file()
+
+
+def scan_roots() -> list[Path]:
+    raw = dotenv_values(ENV_FILE).get("DOCTOR_SCAN_ROOTS") or ""
+    roots = [Path(p.strip()).expanduser() for p in raw.split(",") if p.strip()]
+    return roots or [ROOT.parent]
+
+
+def walk(directory: Path, depth: int) -> Iterator[Path]:
     try:
-        data = json.loads(SITES_FILE.read_text(encoding="utf-8"))
+        children = sorted(
+            p for p in directory.iterdir()
+            if p.is_dir() and not p.name.startswith(".") and p.name not in SKIP_DIRS
+        )
+    except OSError:
+        return
+    for child in children:
+        if child.resolve() == ROOT:
+            continue
+        if is_laravel(child):
+            yield child
+        elif depth > 1:
+            yield from walk(child, depth - 1)
+
+
+def unique_name(base: Path, path: Path, taken: set[str]) -> str:
+    try:
+        relative = path.relative_to(base).as_posix()
     except ValueError:
-        return []
-    return [
-        s for s in data
-        if isinstance(s, dict)
-        and SITE_NAME.match(str(s.get("name", "")))
-        and s.get("path")
-        and s.get("url")
-    ]
+        relative = path.name
+    name = re.sub(r"[^A-Za-z0-9_-]+", "_", relative.replace("/", "-")).strip("_") or "site"
+    candidate = name
+    counter = 2
+    while candidate in taken:
+        candidate = f"{name}_{counter}"
+        counter += 1
+    taken.add(candidate)
+    return candidate
+
+
+def load_sites():
+    php = dotenv_values(ENV_FILE).get("DOCTOR_PHP") or "php"
+    sites = []
+    taken: set[str] = set()
+    seen: set[Path] = set()
+    for base in scan_roots():
+        if not base.is_dir():
+            continue
+        for path in walk(base, SCAN_DEPTH):
+            resolved = path.resolve()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            env = read_env(resolved)
+            sites.append({
+                "name": unique_name(base, path, taken),
+                "path": str(resolved),
+                "url": env.get("APP_URL", "").rstrip("/"),
+                "php": php,
+            })
+    return sorted(sites, key=lambda s: s["name"].lower())
 
 
 def find_site(sites, name):
@@ -201,13 +254,18 @@ def check_env(site, root, env, others):
             "Error pages expose internals.", "Set APP_DEBUG=false",
             [(".env", lambda t: set_env(t, "APP_DEBUG", "false"))],
         ))
-    url = site["url"].rstrip("/")
-    if env.get("APP_URL", "").rstrip("/") != url:
+    app_url = env.get("APP_URL", "").strip()
+    if not app_url:
         found.append(finding(
-            "warn", "APP_URL", "APP_URL does not match the site URL",
-            f"Found {env.get('APP_URL') or '(empty)'}, expected {url}. Wrong values break email links and redirects.",
-            f"Set APP_URL={url}",
-            [(".env", lambda t: set_env(t, "APP_URL", url))],
+            "warn", "APP_URL", "APP_URL is empty",
+            "Email links, redirects and asset URLs depend on it.",
+            "Set APP_URL to the public URL of this site",
+        ))
+    elif LOCAL_HOST.search(urlparse(app_url).netloc):
+        found.append(finding(
+            "warn", "APP_URL", "APP_URL points to a local address",
+            f"Found {app_url}. Wrong values break email links and redirects on the live site.",
+            "Set APP_URL to the public URL of this site",
         ))
     mine = cookie_name(root, env)
     clashes = sorted(n for n, c in others.items() if c == mine)
@@ -329,7 +387,7 @@ def scan(site, sites):
         return {
             "site": site,
             "version": "unknown",
-            "items": [finding("error", "PATH", "Laravel root not found", f"{root} must exist and contain artisan.", "Fix the path in sites.json")],
+            "items": [finding("error", "PATH", "Laravel root not found", f"{root} must exist and contain artisan.", "Check that the project folder still exists")],
         }
     others = {}
     for other in sites:
@@ -399,11 +457,12 @@ def clear_caches(php, root, name, actions):
 
 
 def apply(selected, sites):
-    wanted = {}
+    wanted: dict[str, tuple[dict, set[str]]] = {}
     for value in selected:
         name, _, code = value.partition("|")
-        if find_site(sites, name) and code:
-            wanted.setdefault(name, set()).add(code)
+        site = find_site(sites, name)
+        if site is not None and code:
+            wanted.setdefault(name, (site, set()))[1].add(code)
     if not wanted:
         return None
     ensure_dirs()
@@ -412,8 +471,7 @@ def apply(selected, sites):
     actions = []
     manifest = []
     summaries = []
-    for name, codes in wanted.items():
-        site = find_site(sites, name)
+    for name, (site, codes) in wanted.items():
         php = site.get("php", "php")
         root = Path(site["path"])
         before = scan(site, sites)
