@@ -1,0 +1,33 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy on the server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          port: ${{ secrets.SSH_PORT }}
+          key: ${{ secrets.SSH_KEY }}
+          script_stop: true
+          script: |
+            export PATH="$PATH:/usr/local/cpanel/3rdparty/lib/path-bin"
+            cd /home/upgradephpsuppor/public_html/QAHives
+            source venv/bin/activate
+            git pull origin main
+            alembic upgrade head
+            bash restart.sh
+            sleep 8
+            curl -fsS http://127.0.0.1:8000/health
