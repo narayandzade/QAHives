@@ -2,6 +2,7 @@ import hashlib
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
@@ -11,6 +12,9 @@ SITES_FILE = ROOT / "sites.json"
 DATA_DIR = Path.home() / "qahives_doctor"
 REPORTS_DIR = DATA_DIR / "reports"
 BACKUPS_DIR = DATA_DIR / "backups"
+
+Transform = Callable[[str], str]
+Edit = tuple[str, Transform]
 
 LEVELS = {"error": 0, "warn": 1, "info": 2, "ok": 3}
 SITE_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -26,7 +30,7 @@ SESSION_COOKIE_LITERAL = re.compile(r"""(['"]cookie['"]\s*=>\s*)(['"][^'"]*['"])
 SESSION_PATH_LITERAL = re.compile(r"""(['"]path['"]\s*=>\s*)(['"][^'"]*['"])(\s*,)""")
 
 
-def finding(level, code, title, detail="", fix="", edits=None):
+def finding(level, code, title, detail="", fix="", edits: list[Edit] | None = None):
     return {
         "level": level,
         "code": code,
@@ -91,7 +95,7 @@ def read_env(root):
     return data
 
 
-def set_env(text, key, value):
+def set_env(text: str, key: str, value: str) -> str:
     pattern = re.compile(rf"^{re.escape(key)}=.*$", re.M)
     line = f"{key}={value}"
     if pattern.search(text):
@@ -101,7 +105,7 @@ def set_env(text, key, value):
     return text + line + "\n"
 
 
-def env_session_config(text):
+def env_session_config(text: str) -> str:
     text = SESSION_COOKIE_LITERAL.sub(
         lambda m: f"{m.group(1)}env('SESSION_COOKIE', {m.group(2)}){m.group(3)}", text
     )
@@ -110,7 +114,7 @@ def env_session_config(text):
     )
 
 
-def add_csrf(text, host):
+def add_csrf(text: str, host: str) -> str:
     points = []
     for match in OPEN_FORM.finditer(text):
         opening = match.group(0)
@@ -129,7 +133,7 @@ def add_csrf(text, host):
     return text
 
 
-def add_bootstrap_pagination(text):
+def add_bootstrap_pagination(text: str) -> str:
     if "useBootstrap" in text:
         return text
     boot = re.search(r"public function boot\s*\(\s*\)(?:\s*:\s*void)?\s*\{", text)
@@ -210,7 +214,9 @@ def check_env(site, root, env, others):
     if clashes:
         new_cookie = f"{slug(site['name'])}_session"
         path = urlparse(site["url"]).path.rstrip("/") or "/"
-        edits = [(".env", lambda t: set_env(set_env(t, "SESSION_COOKIE", new_cookie), "SESSION_PATH", path))]
+        edits: list[Edit] = [
+            (".env", lambda t: set_env(set_env(t, "SESSION_COOKIE", new_cookie), "SESSION_PATH", path))
+        ]
         if (root / "config" / "session.php").is_file():
             edits.append(("config/session.php", env_session_config))
         found.append(finding(
@@ -268,11 +274,12 @@ def check_code(site, root):
         bootstrap = bootstrap or "bootstrap" in lowered
         icon_link = icon_link or 'rel="icon"' in lowered or 'rel="shortcut icon"' in lowered
     if csrf_files:
+        csrf_edits: list[Edit] = [(rel, lambda t: add_csrf(t, host)) for rel in csrf_files]
         found.append(finding(
             "error", "CSRF", f"{len(csrf_files)} view(s) have POST forms without a CSRF token",
             ", ".join(csrf_files[:10]) + (" ..." if len(csrf_files) > 10 else ""),
             "Add @csrf inside each POST form. This is the usual cause of 419 Page Expired.",
-            [(rel, lambda t: add_csrf(t, host)) for rel in csrf_files],
+            csrf_edits,
         ))
     if urlparse(site["url"]).path.strip("/") and links:
         found.append(finding(
@@ -448,7 +455,7 @@ def apply(selected, sites):
                     actions.append(action(name, entry["code"], entry["title"], rel, "failed", str(error)))
                 continue
             if rel.endswith(".php") and not rel.endswith(".blade.php"):
-                ok, output = run_php(php, root, "-l", str(path))
+                ok, _ = run_php(php, root, "-l", str(path))
                 if not ok:
                     path.write_bytes(data)
                     for entry in touched:

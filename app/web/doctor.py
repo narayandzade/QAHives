@@ -11,7 +11,8 @@ ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 def require_enabled() -> None:
-    if dotenv_values(ENV_FILE).get("DOCTOR_ENABLED", "").lower() != "true":
+    enabled = dotenv_values(ENV_FILE).get("DOCTOR_ENABLED") or ""
+    if enabled.lower() != "true":
         raise HTTPException(status_code=404)
 
 
