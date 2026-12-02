@@ -1,0 +1,7 @@
+DirectoryIndex disabled
+RewriteEngine On
+RewriteCond %{REQUEST_URI} !^/QAHives/\.well-known/
+RewriteRule ^(.*)$ http://127.0.0.1:8000/$1 [P,L]
+RequestHeader set X-Forwarded-Proto "https"
+Header always edit Location "^http://" "https://"
+Header always edit Location "^(https?://[^/]+)?/(?!QAHives/)(.*)$" "$1/QAHives/$2"
