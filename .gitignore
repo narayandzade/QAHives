@@ -63,6 +63,5 @@ logs/
 *.swp
 *.swo
 
-# OS files
 .DS_Store
 Thumbs.dbuvicorn.log
