@@ -1,12 +1,8 @@
 # Project structure: QAHives
 
-Generated 2026-11-28 11:34 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-12-02 14:15 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
-Summary: 117 files, 84 python files (14711 lines), 17 html, 6 css, 2 js.
-
-## Dependencies
-
-`alembic`, `cryptography`, `fastapi`, `httpx`, `jinja2`, `openpyxl`, `pydantic-settings`, `pymysql`, `python-docx`, `python-dotenv`, `python-multipart`, `reportlab`, `sqlalchemy`, `uvicorn`
+Summary: 122 files, 86 python files (15338 lines), 19 html, 6 css, 2 js.
 
 ## Entry points
 
@@ -65,6 +61,7 @@ QAHives/
 │   │   ├── auth.py  — classes: Identity; functions: dotenv_data, env_value, now, initials_of, identity, clean +12
 │   │   ├── discover.py  — Auto-discover page paths, form selectors, captcha and the shop flow of a site and store them in the DB.
 │   │   ├── discover_flow.py  — Walk a site's shop flow and report its route chain: product, cart, checkout, payment.
+│   │   ├── doctor.py  — functions: finding, ensure_dirs, digest, now, slug, load_sites +22
 │   │   ├── export.py  — functions: clip, status_hex, summary_pairs, result_cells, group_cells, finding_cells +7
 │   │   ├── groups.py  — functions: group_titles, ensure_group
 │   │   ├── mailer.py  — classes: MailError; functions: parse_recipients, subject_line, clip, error_summary, codes_label, text_body +5
@@ -92,6 +89,8 @@ QAHives/
 │   │   │   ├── activity.html  — extends base.html; blocks: title, content
 │   │   │   ├── base.html  — standalone page; blocks: title, description, robots, head, content, scripts
 │   │   │   ├── dashboard.html  — extends base.html; blocks: title, head, content
+│   │   │   ├── doctor.html  — extends base.html; blocks: title, content, scripts
+│   │   │   ├── doctor_report.html  — extends base.html; blocks: title, content
 │   │   │   ├── email_report.html  — standalone page
 │   │   │   ├── login.html  — standalone page; title: Sign in · QAHives
 │   │   │   ├── project_form.html  — extends base.html; blocks: title, content
@@ -108,6 +107,7 @@ QAHives/
 │   │   ├── __init__.py
 │   │   ├── activity.py  — functions: current, to_int, activity_page, test_history_page
 │   │   ├── auth.py  — classes: AuthMiddleware; functions: safe_next, is_secure, set_session, identity_from_cookie, same_origin, wants_json +7
+│   │   ├── doctor.py  — functions: require_enabled, render, doctor_home, doctor_scan, doctor_apply, doctor_report +1
 │   │   ├── projects.py  — functions: get_project_or_404, back, visible_config, pointer_states, testcases_groups, validate +8
 │   │   ├── routes.py  — functions: ago, duration, host_of, percent, pass_tone, run_row +2
 │   │   ├── runs.py  — functions: get_run_or_404, finished_report, notify, wants_json, page_url, result_rows +10
@@ -116,7 +116,7 @@ QAHives/
 │   │   ├── testcases.py  — functions: get_case_or_404, back, validate, validate_new, delete_blocker, render_list +8
 │   │   └── users.py  — functions: admin_only, back, render_form, list_users, new_user_form, create_user +4
 │   ├── __init__.py
-│   └── main.py  — functions: lifespan, health
+│   └── main.py  — functions: lifespan, prefix_paths, health
 ├── docs/
 ├── tests/
 │   ├── helpers/
@@ -163,10 +163,11 @@ QAHives/
 │   └── conftest.py  — classes: Credentials; functions: pytest_addoption, pytest_configure, pytest_collection_modifyitems, project, credential…
 ├── .gitignore
 ├── alembic.ini  — 149 lines
-├── CLAUDE.md  — 35 lines
+├── CLAUDE.md  — 37 lines
 ├── generate_structure.py  — classes: Project; functions: keep_dir, keep_file, iter_files, read, trim, call_name +5
 ├── pyproject.toml  — 38 lines
-└── README.md  — 101 lines
+├── README.md  — 101 lines
+└── restart.sh
 ```
 
 ## HTTP routes
@@ -179,6 +180,11 @@ QAHives/
 | GET | `/login` | `login_page` | `app/web/auth.py` |
 | POST | `/login` | `login` | `app/web/auth.py` |
 | POST | `/logout` | `logout` | `app/web/auth.py` |
+| GET | `/doctor` | `doctor_home` | `app/web/doctor.py` |
+| POST | `/doctor/apply` | `doctor_apply` | `app/web/doctor.py` |
+| GET | `/doctor/reports/{rid}` | `doctor_report` | `app/web/doctor.py` |
+| POST | `/doctor/reports/{rid}/rollback` | `doctor_rollback` | `app/web/doctor.py` |
+| POST | `/doctor/scan` | `doctor_scan` | `app/web/doctor.py` |
 | GET | `/projects` | `list_projects` | `app/web/projects.py` |
 | GET | `/projects/new` | `new_project_form` | `app/web/projects.py` |
 | POST | `/projects/new` | `create_project` | `app/web/projects.py` |
@@ -236,6 +242,8 @@ QAHives/
 | `app/web/templates/activity.html` | extends base.html; blocks: title, content |
 | `app/web/templates/base.html` | standalone page; blocks: title, description, robots, head, content, scripts |
 | `app/web/templates/dashboard.html` | extends base.html; blocks: title, head, content |
+| `app/web/templates/doctor.html` | extends base.html; blocks: title, content, scripts |
+| `app/web/templates/doctor_report.html` | extends base.html; blocks: title, content |
 | `app/web/templates/email_report.html` | standalone page |
 | `app/web/templates/login.html` | standalone page; title: Sign in · QAHives |
 | `app/web/templates/project_form.html` | extends base.html; blocks: title, content |
@@ -405,6 +413,7 @@ QAHives/
 - `app/services/worker.py` → `app.core.db`, `app.models`, `app.services`, `app.services.runner`, `app.services.site_config`
 - `app/web/activity.py` → `app.core.db`, `app.models.test_case`, `app.models.user`, `app.services`, `app.web.templating`
 - `app/web/auth.py` → `app.core.db`, `app.core.security`, `app.models.user`, `app.services`, `app.web.activity`, `app.web.templating`, `app.web.users`
+- `app/web/doctor.py` → `app.services`, `app.web.templating`
 - `app/web/projects.py` → `app.core.db`, `app.models`, `app.schemas.site`, `app.services`, `app.services.groups`, `app.services.site_config`, `app.services.site_sync`, `app.services.worker`, `app.web.templating`
 - `app/web/routes.py` → `app.core.db`, `app.models`, `app.services`, `app.web.templating`
 - `app/web/runs.py` → `app.core.db`, `app.models`, `app.services`, `app.services.report`, `app.services.site_config`, `app.services.worker`, `app.web.templating`
