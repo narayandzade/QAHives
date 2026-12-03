@@ -1,6 +1,7 @@
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -13,6 +14,8 @@ router = APIRouter()
 
 PER_PAGE_OPTIONS = [10, 25, 50, 100]
 DEFAULT_PER_PAGE = 25
+PURGE_DAYS = [7, 30, 90, 180, 365]
+DEFAULT_PURGE_DAYS = 90
 
 
 def current(request: Request):
@@ -20,6 +23,12 @@ def current(request: Request):
     if user is None:
         raise HTTPException(status_code=401, detail="Authentication required.")
     return user
+
+
+def require_admin(me=Depends(current)):
+    if not me.is_admin:
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    return me
 
 
 def to_int(value: object, default: int = 0) -> int:
@@ -37,6 +46,7 @@ def activity_page(
     project_id: str = "",
     page: str = "1",
     per_page: str = "",
+    purged: str = "",
     me=Depends(current),
     db: Session = Depends(get_db),
 ):
@@ -73,8 +83,35 @@ def activity_page(
         "actions": svc.LABELS,
         "filters": filters,
         "qs": urlencode({key: value for key, value in filters.items() if value}),
+        "purge_days": PURGE_DAYS,
+        "default_purge_days": DEFAULT_PURGE_DAYS,
+        "purged": to_int(purged) if me.is_admin and purged != "" else None,
     }
     return templates.TemplateResponse(request, "activity.html", context)
+
+
+@router.post("/activity/purge")
+def purge_activity(
+    request: Request,
+    days: str = Form(""),
+    me=Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if days == "all":
+        keep_days = None
+    else:
+        keep_days = to_int(days)
+        if keep_days not in PURGE_DAYS:
+            raise HTTPException(status_code=400, detail="Choose a valid retention period.")
+    removed = svc.purge(db, keep_days)
+    svc.record(
+        request,
+        "activity.purged",
+        "activity",
+        older_than="everything" if keep_days is None else f"{keep_days} days",
+        deleted=removed,
+    )
+    return RedirectResponse(f"/activity?purged={removed}", status_code=303)
 
 
 @router.get("/activity/tests/{case_id}")

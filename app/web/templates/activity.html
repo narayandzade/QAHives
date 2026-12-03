@@ -7,16 +7,33 @@
     <h1 class="page-title">Activity</h1>
     <p class="page-sub">{% if me.is_admin %}Who did what across QAHives.{% else %}Your recent actions.{% endif %}</p>
   </div>
-  <div class="page-actions">
+  <div class="page-actions d-flex flex-wrap align-items-center gap-2">
     <span class="stat-pill"><span class="dot dot-dark"></span> <strong>{{ total }}</strong> events</span>
+    {% if me.is_admin %}
+    <form method="post" action="/activity/purge" class="d-flex align-items-center gap-2 mb-0"
+          onsubmit="return confirm('Delete ' + (this.days.value === 'all' ? 'ALL activity logs' : 'activity logs older than ' + this.days.value + ' days') + '? This cannot be undone.');">
+      <select name="days" class="form-select form-select-sm w-auto" aria-label="Clear logs older than">
+        {% for d in purge_days %}<option value="{{ d }}" {% if d == default_purge_days %}selected{% endif %}>Older than {{ d }} days</option>{% endfor %}
+        <option value="all">Everything</option>
+      </select>
+      <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Clear logs</button>
+    </form>
+    {% endif %}
   </div>
 </div>
+
+{% if purged is not none %}
+<div class="alert alert-success d-flex align-items-center gap-2" role="alert">
+  <i class="bi bi-check-circle"></i>
+  <span>{% if purged == 0 %}No matching events to delete.{% else %}Deleted <strong>{{ purged }}</strong> event{{ "" if purged == 1 else "s" }}.{% endif %}</span>
+</div>
+{% endif %}
 
 <div class="card data-card">
   <form method="get" action="/activity" class="d-flex flex-wrap align-items-center gap-2 p-3 border-bottom">
     <input type="hidden" name="per_page" value="{{ per_page }}">
     {% if me.is_admin %}
-    <select name="user_id" class="form-select form-select-sm w-auto"> 
+    <select name="user_id" class="form-select form-select-sm w-auto">
       <option value="">All users</option>
       {% for p in people %}<option value="{{ p.id }}" {% if filters.user_id == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
     </select>

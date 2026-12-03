@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import and_
@@ -19,6 +20,7 @@ ACTOR_LIMIT = 120
 IP_LIMIT = 45
 DETAIL_LIMIT = 4000
 PREVIEW_LIMIT = 1000
+PURGE_CHUNK = 5000
 REPORT_ID = re.compile(r"^\d{8}-\d{6}$")
 
 LABELS = {
@@ -50,6 +52,7 @@ LABELS = {
     "doctor.scanned": "Ran doctor scan",
     "doctor.applied": "Applied doctor fixes",
     "doctor.rolled_back": "Rolled back doctor fixes",
+    "activity.purged": "Cleared activity log",
 }
 
 TONES = {
@@ -67,6 +70,7 @@ TONES = {
     "doctor.scanned": "info",
     "doctor.applied": "success",
     "doctor.rolled_back": "warning",
+    "activity.purged": "warning",
 }
 
 ENTITY_LINKS = {
@@ -234,6 +238,22 @@ def starters(db: Session, run_ids: Any) -> dict[int, str]:
         .all()
     )
     return {run_id: actor for run_id, actor in rows if run_id is not None}
+
+
+def purge(db: Session, days: int | None) -> int:
+    cutoff = None if days is None else auth_svc.now() - timedelta(days=days)
+    removed = 0
+    while True:
+        query = db.query(Activity.id)
+        if cutoff is not None:
+            query = query.filter(Activity.created_at < cutoff)
+        ids = [item_id for (item_id,) in query.order_by(Activity.id).limit(PURGE_CHUNK).all()]
+        if not ids:
+            break
+        db.query(Activity).filter(Activity.id.in_(ids)).delete(synchronize_session=False)
+        db.commit()
+        removed += len(ids)
+    return removed
 
 
 def test_history(db: Session, case_id: int, limit: int = 50) -> tuple[list[dict[str, Any]], dict[str, int]]:
