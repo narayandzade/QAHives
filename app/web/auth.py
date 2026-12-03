@@ -1,8 +1,10 @@
 import time
+from typing import cast
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy import Table
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -178,7 +180,10 @@ def prepare():
     gen = get_db()
     db = next(gen)
     try:
-        Base.metadata.create_all(bind=db.get_bind(), tables=[User.__table__])
+        Base.metadata.create_all(
+            bind=db.get_bind(),
+            tables=[cast(Table, User.__table__)],
+        )
         svc.ensure_admin(db)
     finally:
         gen.close()
