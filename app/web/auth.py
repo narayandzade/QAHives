@@ -1,3 +1,4 @@
+import math
 import time
 from typing import cast
 from urllib.parse import quote, urlsplit
@@ -10,7 +11,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.db import Base, get_db
+from app.core.network import client_ip
 from app.core.security import password_stamp, sign, unsign
+from app.core.throttle import FailureThrottle
 from app.models.user import User
 from app.services import activity
 from app.services import auth as svc
@@ -25,6 +28,10 @@ NOTICES = {
     "signed_out": "You have been signed out.",
     "expired": "Your session has expired. Please sign in again.",
 }
+
+IP_FAIL_LIMIT = 20
+IP_FAIL_WINDOW = 15 * 60
+login_throttle = FailureThrottle(IP_FAIL_LIMIT, IP_FAIL_WINDOW)
 
 router = APIRouter()
 
@@ -144,6 +151,20 @@ def login(
     db: Session = Depends(get_db),
 ):
     next_url = safe_next(next) if next else ""
+    ip = client_ip(request) or "unknown"
+
+    wait = login_throttle.retry_after(ip)
+    if wait:
+        response = render_login(
+            request,
+            429,
+            identifier=identifier,
+            next_url=next_url,
+            error=f"Too many attempts. Try again in {math.ceil(wait / 60)} min.",
+        )
+        response.headers["Retry-After"] = str(wait)
+        return response
+
     if not identifier.strip() or not password:
         return render_login(
             request,
@@ -154,6 +175,7 @@ def login(
         )
     user, error = svc.authenticate(db, identifier, password)
     if error or user is None:
+        login_throttle.hit(ip)
         activity.record(
             request,
             "auth.login_failed",

@@ -22,9 +22,9 @@ def current(request: Request):
     return user
 
 
-def to_int(value, default: int = 0) -> int:
+def to_int(value: object, default: int = 0) -> int:
     try:
-        return max(int(value), 0)
+        return max(int(str(value)), 0)
     except (TypeError, ValueError):
         return default
 
@@ -40,17 +40,16 @@ def activity_page(
     me=Depends(current),
     db: Session = Depends(get_db),
 ):
-    user_id = to_int(user_id)
-    project_id = to_int(project_id)
-    page = max(to_int(page, 1), 1)
-    per_page = to_int(per_page, DEFAULT_PER_PAGE)
-    if per_page not in PER_PAGE_OPTIONS:
-        per_page = DEFAULT_PER_PAGE
+    user_filter = to_int(user_id)
+    project_filter = to_int(project_id)
+    page_no = max(to_int(page, 1), 1)
+    per_page_no = to_int(per_page, DEFAULT_PER_PAGE)
+    if per_page_no not in PER_PAGE_OPTIONS:
+        per_page_no = DEFAULT_PER_PAGE
     if not me.is_admin:
-        user_id = me.id
-    if action not in svc.LABELS:
-        action = ""
-    rows, total, page, pages = svc.page(db, user_id, action, project_id, page, per_page)
+        user_filter = me.id
+    action_filter = action if action in svc.LABELS else ""
+    rows, total, page_no, pages = svc.page(db, user_filter, action_filter, project_filter, page_no, per_page_no)
     people = []
     if me.is_admin:
         people = [
@@ -58,16 +57,16 @@ def activity_page(
             for uid, full_name, username in db.query(User.id, User.full_name, User.username).order_by(User.username)
         ]
     projects = sorted(svc.project_names(db).items(), key=lambda pair: pair[1].lower())
-    filters = {"user_id": user_id or "", "action": action, "project_id": project_id or ""}
+    filters = {"user_id": user_filter or "", "action": action_filter, "project_id": project_filter or ""}
     context = {
         "request": request,
         "me": me,
         "active": "activity",
         "rows": rows,
         "total": total,
-        "page": page,
+        "page": page_no,
         "pages": pages,
-        "per_page": per_page,
+        "per_page": per_page_no,
         "per_page_options": PER_PAGE_OPTIONS,
         "people": people,
         "projects": projects,

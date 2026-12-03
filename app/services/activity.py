@@ -1,17 +1,25 @@
 import json
 import logging
+import re
 from typing import Any
 
 from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.network import client_ip
 from app.models.activity import Activity
 from app.models.project import Project
 from app.models.run import Run, RunResult
 from app.services import auth as auth_svc
 
 log = logging.getLogger("qahives.activity")
+
+ACTOR_LIMIT = 120
+IP_LIMIT = 45
+DETAIL_LIMIT = 4000
+PREVIEW_LIMIT = 1000
+REPORT_ID = re.compile(r"^\d{8}-\d{6}$")
 
 LABELS = {
     "run.started": "Started run",
@@ -39,6 +47,9 @@ LABELS = {
     "user.toggled": "Changed user status",
     "user.deleted": "Deleted user",
     "settings.updated": "Updated settings",
+    "doctor.scanned": "Ran doctor scan",
+    "doctor.applied": "Applied doctor fixes",
+    "doctor.rolled_back": "Rolled back doctor fixes",
 }
 
 TONES = {
@@ -53,6 +64,9 @@ TONES = {
     "testcase.deleted": "danger",
     "user.deleted": "danger",
     "settings.updated": "info",
+    "doctor.scanned": "info",
+    "doctor.applied": "success",
+    "doctor.rolled_back": "warning",
 }
 
 ENTITY_LINKS = {
@@ -63,44 +77,42 @@ ENTITY_LINKS = {
 }
 
 
-def who(user, actor_name=None):
+def who(user: Any, actor_name: str | None = None) -> tuple[int | None, str]:
     if actor_name:
-        return None, str(actor_name)[:120]
+        return None, str(actor_name)[:ACTOR_LIMIT]
     if user is None:
         return None, "system"
     account: Any = user
     name = getattr(account, "full_name", None) or getattr(account, "username", None) or "system"
-    return getattr(account, "id", None), str(name)[:120]
+    return getattr(account, "id", None), str(name)[:ACTOR_LIMIT]
 
 
-def client_ip(request):
-    if request is None:
-        return None
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:45]
-    client = request.client
-    return client.host[:45] if client else None
-
-
-def clip(value, limit=120):
+def clip(value: Any, limit: int = 120) -> str:
     text = str(value)
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def dump(detail):
+def dump(detail: dict[str, Any]) -> str | None:
     if not detail:
         return None
     text = json.dumps(detail, default=str, ensure_ascii=False)
-    if len(text) > 4000:
-        text = json.dumps({"truncated": True, "preview": text[:1000]}, ensure_ascii=False)
+    if len(text) > DETAIL_LIMIT:
+        text = json.dumps({"truncated": True, "preview": text[:PREVIEW_LIMIT]}, ensure_ascii=False)
     return text
 
 
-def changes(before: dict, after: dict, secret=()):
-    """Return {field: 'old -> new'} for fields that differ.
-    Fields listed in `secret` are reported as 'changed' without values."""
-    out = {}
+def parse_detail(raw: str | None) -> dict[str, Any]:
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def changes(before: dict[str, Any], after: dict[str, Any], secret: tuple[str, ...] = ()) -> dict[str, str]:
+    out: dict[str, str] = {}
     for key, new in after.items():
         old = before.get(key)
         if old == new:
@@ -109,12 +121,20 @@ def changes(before: dict, after: dict, secret=()):
     return out
 
 
-def record(request, action, entity_type, entity_id=None, project_id=None, actor=None, actor_name=None, **detail):
-    """Write one activity row in its own DB session.
-    Safe from request handlers and from the background worker (request=None). Never raises."""
+def record(
+    request: Any,
+    action: str,
+    entity_type: str,
+    entity_id: int | None = None,
+    project_id: int | None = None,
+    actor: Any = None,
+    actor_name: str | None = None,
+    **detail: Any,
+) -> None:
     try:
         user = actor if actor is not None else getattr(getattr(request, "state", None), "user", None)
         user_id, name = who(user, actor_name)
+        ip = client_ip(request)
         gen = get_db()
         db = next(gen)
         try:
@@ -127,7 +147,7 @@ def record(request, action, entity_type, entity_id=None, project_id=None, actor=
                     entity_id=entity_id,
                     project_id=project_id,
                     detail=dump(detail),
-                    ip=client_ip(request),
+                    ip=ip[:IP_LIMIT] if ip else None,
                 )
             )
             db.commit()
@@ -140,7 +160,10 @@ def record(request, action, entity_type, entity_id=None, project_id=None, actor=
         log.exception("Failed to record activity %s (%s #%s)", action, entity_type, entity_id)
 
 
-def href(action, entity_type, entity_id):
+def href(action: str, entity_type: str, entity_id: int | None, detail: dict[str, Any] | None = None) -> str:
+    if action.startswith("doctor."):
+        report = str((detail or {}).get("report", ""))
+        return f"/doctor/reports/{report}" if REPORT_ID.match(report) else ""
     if not entity_id:
         return ""
     if action.startswith("auth.") or action.endswith(".deleted"):
@@ -149,12 +172,9 @@ def href(action, entity_type, entity_id):
     return pattern.format(id=entity_id) if pattern else ""
 
 
-def row(item, projects):
+def row(item: Any, projects: dict[int, str]) -> dict[str, Any]:
     entry: Any = item
-    try:
-        detail = json.loads(entry.detail) if entry.detail else {}
-    except ValueError:
-        detail = {}
+    detail = parse_detail(entry.detail)
     summary = ", ".join(f"{key}: {value}" for key, value in detail.items() if value not in (None, ""))
     return {
         "id": entry.id,
@@ -163,7 +183,7 @@ def row(item, projects):
         "label": LABELS.get(entry.action, entry.action),
         "tone": TONES.get(entry.action, "secondary"),
         "entity": f"{entry.entity_type} #{entry.entity_id}" if entry.entity_id else entry.entity_type,
-        "href": href(entry.action, entry.entity_type, entry.entity_id),
+        "href": href(entry.action, entry.entity_type, entry.entity_id, detail),
         "project": projects.get(entry.project_id, ""),
         "summary": summary,
         "ip": entry.ip or "",
@@ -172,11 +192,18 @@ def row(item, projects):
     }
 
 
-def project_names(db: Session):
+def project_names(db: Session) -> dict[int, str]:
     return {pid: name for pid, name in db.query(Project.id, Project.name).all()}
 
 
-def page(db: Session, user_id=0, action="", project_id=0, page_no=1, per_page=25):
+def page(
+    db: Session,
+    user_id: int = 0,
+    action: str = "",
+    project_id: int = 0,
+    page_no: int = 1,
+    per_page: int = 25,
+) -> tuple[list[dict[str, Any]], int, int, int]:
     query = db.query(Activity)
     if user_id:
         query = query.filter(Activity.user_id == user_id)
@@ -197,7 +224,7 @@ def page(db: Session, user_id=0, action="", project_id=0, page_no=1, per_page=25
     return [row(item, projects) for item in items], total, page_no, pages
 
 
-def starters(db: Session, run_ids):
+def starters(db: Session, run_ids: Any) -> dict[int, str]:
     ids = list(run_ids)
     if not ids:
         return {}
@@ -206,10 +233,10 @@ def starters(db: Session, run_ids):
         .filter(Activity.action == "run.started", Activity.entity_type == "run", Activity.entity_id.in_(ids))
         .all()
     )
-    return {run_id: actor for run_id, actor in rows}
+    return {run_id: actor for run_id, actor in rows if run_id is not None}
 
 
-def test_history(db: Session, case_id, limit=50):
+def test_history(db: Session, case_id: int, limit: int = 50) -> tuple[list[dict[str, Any]], dict[str, int]]:
     rows = (
         db.query(RunResult, Run, Activity.actor)
         .join(Run, Run.id == RunResult.run_id)
@@ -223,7 +250,7 @@ def test_history(db: Session, case_id, limit=50):
         .all()
     )
     projects = project_names(db)
-    history = []
+    history: list[dict[str, Any]] = []
     for result, run, actor in rows:
         res: Any = result
         run_row: Any = run

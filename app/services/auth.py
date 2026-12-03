@@ -1,3 +1,4 @@
+import math
 import os
 import re
 import secrets
@@ -127,13 +128,21 @@ def validate(db: Session, values, password, confirm, target=None, require_passwo
 
 def authenticate(db: Session, identifier, password):
     ident = identifier.strip().lower()
-    user = db.query(User).filter(or_(User.username == ident, User.email == ident)).first()
+    # Row lock so concurrent bad attempts cannot undercount failed_attempts.
+    user = (
+        db.query(User)
+        .filter(or_(User.username == ident, User.email == ident))
+        .with_for_update()
+        .first()
+    )
     if user is None:
         verify_password(password, DUMMY_HASH)
         return None, "Invalid username or password."
     account: Any = user
-    if account.locked_until and account.locked_until > now():
-        minutes = int((account.locked_until - now()).total_seconds() // 60) + 1
+    current = now()
+    if account.locked_until and account.locked_until > current:
+        db.rollback()
+        minutes = math.ceil((account.locked_until - current).total_seconds() / 60)
         return None, f"Too many failed attempts. Try again in {minutes} min."
     if not verify_password(password, account.password_hash):
         account.failed_attempts = (account.failed_attempts or 0) + 1
@@ -143,6 +152,7 @@ def authenticate(db: Session, identifier, password):
         db.commit()
         return None, "Invalid username or password."
     if not account.is_active:
+        db.rollback()
         return None, "This account is disabled. Contact an administrator."
     account.failed_attempts = 0
     account.locked_until = None
