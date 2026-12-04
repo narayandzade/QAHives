@@ -5,8 +5,10 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TypeAlias
 from urllib.parse import urlparse
 
 from dotenv import dotenv_values
@@ -25,6 +27,9 @@ REPORT_ID = re.compile(r"^\d{8}-\d{6}$")
 LOCAL_HOST = re.compile(r"(localhost|127\.0\.0\.1|\.test$|\.local$)", re.I)
 LOG_ERROR = re.compile(r"^\[([\d\- :]+)\]\s+\w+\.ERROR:\s*(.+)$", re.M)
 DIFF_LINES = 300
+
+Transform: TypeAlias = Callable[[str], str]
+EditList: TypeAlias = list[tuple[str, Transform]]
 
 OPEN_FORM = re.compile(r"<form\b(?:\{\{.*?\}\}|\{!!.*?!!\}|\{(?![{!])|[^>{])*?>", re.S | re.I)
 CLOSE_FORM = re.compile(r"</form>", re.I)
@@ -166,20 +171,20 @@ def set_env(text, key, value):
     return text + line + "\n"
 
 
-def env_edit(pairs):
-    def run(text):
+def env_edit(pairs) -> EditList:
+    def run(text: str) -> str:
         for key, value in pairs.items():
             text = set_env(text, key, value)
         return text
     return [(".env", run)]
 
 
-def session_config(text):
+def session_config(text: str) -> str:
     text = COOKIE_LITERAL.sub(lambda m: f"{m.group(1)}env('SESSION_COOKIE', {m.group(2)}){m.group(3)}", text)
     return PATH_LITERAL.sub(lambda m: f"{m.group(1)}env('SESSION_PATH', {m.group(2)}){m.group(3)}", text)
 
 
-def add_csrf(text, host):
+def add_csrf(text: str, host: str) -> str:
     blocked = [(m.start(), m.end()) for m in PROTECTED.finditer(text)]
     points = []
     for match in OPEN_FORM.finditer(text):
@@ -333,11 +338,12 @@ def k_csrf(p, ctx):
     ]
     if not files:
         return []
+    edits: EditList = [(rel, lambda t: add_csrf(t, host)) for rel in files]
     return [make(
         p, ctx,
         title=p["title"].replace("{n}", str(len(files))),
         detail=more(files), file=files[0],
-        edits=[(rel, lambda t: add_csrf(t, host)) for rel in files],
+        edits=edits,
     )]
 
 
@@ -349,7 +355,7 @@ def k_cookie(p, ctx):
         return []
     new = f"{slug(site['name'])}_session"
     path = urlparse(site["url"]).path.rstrip("/") or "/"
-    edits = [(".env", lambda t: set_env(set_env(t, "SESSION_COOKIE", new), "SESSION_PATH", path))]
+    edits: EditList = [(".env", lambda t: set_env(set_env(t, "SESSION_COOKIE", new), "SESSION_PATH", path))]
     if (root / "config" / "session.php").is_file():
         edits.append(("config/session.php", session_config))
     return [make(

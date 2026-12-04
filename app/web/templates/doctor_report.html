@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Doctor report {{ report.id }} · QAHives{% endblock %}
 {% block content %}
+{% set root = request.scope.get("root_path", "") %}
 {% set tones = {"applied": "success", "restored": "success", "failed": "danger", "unchanged": "secondary", "skipped": "secondary"} %}
 {% set ns = namespace(applied=0, failed=0, skipped=0) %}
 {% for a in report.actions %}{% if a.code != "CACHE" %}{% if a.status == "applied" %}{% set ns.applied = ns.applied + 1 %}{% elif a.status == "failed" %}{% set ns.failed = ns.failed + 1 %}{% else %}{% set ns.skipped = ns.skipped + 1 %}{% endif %}{% endif %}{% endfor %}
 <link rel="stylesheet" href="{{ url_for('static', path='css/doctor.css') }}">
 
 <div class="dr">
-  <a class="back-link" href="/doctor"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Doctor</a>
+  <a class="back-link" href="{{ root }}/doctor"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Doctor</a>
 
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3 dr-rise">
     <h1 class="h4 mb-0">
@@ -70,7 +71,7 @@
   </div>
 
   {% if report.manifest and not report.rolled_back %}
-  <form method="post" action="/doctor/reports/{{ report.id }}/rollback" class="dr-bar" data-confirm="The original files from before this report are restored. Files you changed afterwards are left untouched." data-confirm-title="Roll back this report?" data-confirm-button="Roll back" data-confirm-tone="warning">
+  <form method="post" action="{{ root }}/doctor/reports/{{ report.id }}/rollback" class="dr-bar" data-confirm="The original files from before this report are restored. Files you changed afterwards are left untouched." data-confirm-title="Roll back this report?" data-confirm-button="Roll back" data-confirm-tone="warning">
     <button class="btn btn-outline-danger" type="submit"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Roll back all changes</button>
   </form>
   {% endif %}

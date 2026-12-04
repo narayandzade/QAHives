@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Doctor · QAHives{% endblock %}
 {% block content %}
+{% set root = request.scope.get("root_path", "") %}
 {% set tones = {"error": "danger", "warn": "warning", "info": "secondary", "ok": "success"} %}
 {% set area_labels = {"ENV": "Environment", "APP": "Application", "MAIL": "Email", "REG": "Registration", "PAY": "Payment", "LOG": "Log"} %}
 {% set step = 3 if preview else (2 if scans else 1) %}
@@ -20,7 +21,7 @@
   {% if not sites %}
   <div class="alert alert-warning dr-rise" data-i="2">No Laravel sites were detected. Set DOCTOR_SCAN_ROOTS in .env to the folder that contains your sites.</div>
   {% elif not preview %}
-  <form method="post" action="/doctor/scan" class="dr-card dr-rise" data-i="2" data-loading>
+  <form method="post" action="{{ root }}/doctor/scan" class="dr-card dr-rise" data-i="2" data-loading>
     <div class="dr-card-head">
       <div><strong>Select sites to scan</strong> <span class="text-muted small ms-1">{{ sites|length }} detected</span></div>
       <div class="dr-search">
@@ -58,7 +59,7 @@
   {% endif %}
 
   {% if scans %}
-  <form method="post" action="/doctor/preview" data-loading>
+  <form method="post" action="{{ root }}/doctor/preview" data-loading>
     <h2 class="h5 mb-3 dr-rise">Choose fixes</h2>
     {% for scan in scans %}
     {% set errors = scan["items"]|selectattr("level", "equalto", "error")|list|length %}
@@ -124,7 +125,7 @@
   {% endif %}
 
   {% if preview %}
-  <form method="post" action="/doctor/apply" data-confirm="A backup of every changed file is taken first. You can roll back from the report." data-confirm-title="Apply fixes?" data-confirm-button="Apply fixes" data-confirm-tone="warning">
+  <form method="post" action="{{ root }}/doctor/apply" data-confirm="A backup of every changed file is taken first. You can roll back from the report." data-confirm-title="Apply fixes?" data-confirm-button="Apply fixes" data-confirm-tone="warning">
     {% for f in fixes %}<input type="hidden" name="fix" value="{{ f }}">{% endfor %}
     <h2 class="h5 mb-3 dr-rise">Review the exact changes</h2>
     {% set total = namespace(changes=0) %}
@@ -162,7 +163,7 @@
     </div>
     {% endfor %}
     <div class="dr-bar">
-      <a class="btn btn-outline-secondary" href="/doctor"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back</a>
+      <a class="btn btn-outline-secondary" href="{{ root }}/doctor"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back</a>
       {% if total.changes %}
       <button class="btn btn-danger" type="submit"><i class="bi bi-wrench-adjustable" aria-hidden="true"></i> Apply these changes</button>
       {% else %}
@@ -183,7 +184,7 @@
         <tbody>
           {% for r in reports %}
           <tr>
-            <td><a href="/doctor/reports/{{ r.id }}">{{ r.id }}</a></td>
+            <td><a href="{{ root }}/doctor/reports/{{ r.id }}">{{ r.id }}</a></td>
             <td class="text-nowrap">{{ r.created }}</td>
             <td class="d-none d-md-table-cell text-break">{{ r.sites }}</td>
             <td>{{ r.applied }}</td>
