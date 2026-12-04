@@ -1,67 +1,21 @@
-# Virtual environments
-.venv/
 venv/
-env/
-ENV/
-
-# Python bytecode and caches
+venv_old/
+.venv/
 __pycache__/
 *.py[cod]
-*$py.class
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.pyre/
-.hypothesis/
-
-# Packaging and build output
-build/
-dist/
 *.egg-info/
-.eggs/
-pip-wheel-metadata/
-
-# Coverage
-.coverage
-.coverage.*
-htmlcov/
-coverage.xml
-
-# Environment and secrets
 .env
 .env.*
 !.env.example
-*.pem
-*.key
-
-# Runtime artifacts (run logs, screenshots, videos, per-run project.json)
-project.json
-artifacts/*
-!artifacts/.gitkeep
-
-# Playwright and test output
+*.db
+*.db-wal
+*.db-shm
+*.log
+artifacts/
+.pytest_cache/
+.cache/
 test-results/
 playwright-report/
-playwright/.cache/
-blob-report/
-
-# Local databases and logs
-*.sqlite
-*.sqlite3
-*.db
-*.log
-logs/
-
-# Claude Code local settings
-.claude/settings.local.json
-
-# Editors and IDEs
-.vscode/*
-!.vscode/settings.json
-!.vscode/extensions.json
-.idea/
-*.swp
-*.swo
-
 .DS_Store
-Thumbs.dbuvicorn.log
+.idea/
+.vscode/

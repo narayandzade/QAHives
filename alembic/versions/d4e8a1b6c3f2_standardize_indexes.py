@@ -24,8 +24,11 @@ NEW_INDEXES = [
     ("ix_test_cases_group_active", "test_cases", ["group_code", "is_active"]),
     ("ix_users_active_role", "users", ["is_active", "role"]),
 ]
-# Old single-column indexes now covered by the composites above.
-OLD_INDEXES = [("ix_runs_project_id", "runs"), ("ix_runs_status", "runs"), ("ix_run_results_run_id", "run_results")]
+OLD_INDEXES = [
+    ("ix_runs_project_id", "runs", "project_id"),
+    ("ix_runs_status", "runs", "status"),
+    ("ix_run_results_run_id", "run_results", "run_id"),
+]
 
 
 def _index_names(table):
@@ -37,7 +40,6 @@ def _columns(table):
 
 
 def upgrade():
-    # Replace the old activity entity index (2 cols) with the 3-col version.
     if "ix_activity_entity" in _index_names("activity_log"):
         op.drop_index("ix_activity_entity", table_name="activity_log")
 
@@ -45,27 +47,43 @@ def upgrade():
         if name not in _index_names(table):
             op.create_index(name, table, cols)
 
-    for name, table in OLD_INDEXES:
+    for name, table, _ in OLD_INDEXES:
         if name in _index_names(table):
             op.drop_index(name, table_name=table)
 
-    # Audit log can grow past 2^31 rows.
-    op.alter_column("activity_log", "id", existing_type=sa.Integer(), type_=sa.BigInteger(),
-                    existing_nullable=False, autoincrement=True)
+    with op.batch_alter_table("activity_log") as batch:
+        batch.alter_column(
+            "id",
+            existing_type=sa.Integer(),
+            type_=sa.BigInteger(),
+            existing_nullable=False,
+            autoincrement=True,
+        )
 
     if "updated_at" not in _columns("settings"):
-        op.add_column("settings", sa.Column("updated_at", sa.DateTime(), nullable=False,
-                                            server_default=sa.func.now()))
-        # Model supplies the value from Python from now on.
-        op.alter_column("settings", "updated_at", existing_type=sa.DateTime(), server_default=None)
+        with op.batch_alter_table("settings") as batch:
+            batch.add_column(
+                sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now())
+            )
+        with op.batch_alter_table("settings") as batch:
+            batch.alter_column("updated_at", existing_type=sa.DateTime(), server_default=None)
 
 
 def downgrade():
-    op.drop_column("settings", "updated_at")
-    op.alter_column("activity_log", "id", existing_type=sa.BigInteger(), type_=sa.Integer(),
-                    existing_nullable=False, autoincrement=True)
-    for name, table in OLD_INDEXES:
-        col = {"ix_runs_project_id": "project_id", "ix_runs_status": "status", "ix_run_results_run_id": "run_id"}[name]
+    with op.batch_alter_table("settings") as batch:
+        batch.drop_column("updated_at")
+
+    with op.batch_alter_table("activity_log") as batch:
+        batch.alter_column(
+            "id",
+            existing_type=sa.BigInteger(),
+            type_=sa.Integer(),
+            existing_nullable=False,
+            autoincrement=True,
+        )
+
+    for name, table, col in OLD_INDEXES:
         op.create_index(name, table, [col])
+
     for name, table, _ in reversed(NEW_INDEXES):
         op.drop_index(name, table_name=table)
