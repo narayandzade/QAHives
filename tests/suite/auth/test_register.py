@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import time
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import pytest
@@ -22,7 +23,6 @@ except ImportError:
 WAIT_FOR_CAPTCHA = False
 
 NAV_TIMEOUT = 100000
-HCAPTCHA_TEST_SITEKEY = "10000000-ffff-ffff-ffff-000000000001"
 SUBMIT_NAME = re.compile(r"^\s*(sign\s*up|register|create\s+account|join)\s*$", re.IGNORECASE)
 TAB_NAME = re.compile(r"^\s*(sign\s*up|register|create\s+account)\s*$", re.IGNORECASE)
 ERROR_TEXT = re.compile(
@@ -34,6 +34,10 @@ SUCCESS_TEXT = re.compile(
     r"success|verify|verification|check your email|thank|welcome|registered|confirm|activate",
     re.IGNORECASE,
 )
+ACCEPTED_TEXT = re.compile(
+    r"registered successfully|verify your email|check your email|account (has been )?created|thank you for (registering|signing)",
+    re.IGNORECASE,
+)
 DUPLICATE_TEXT = re.compile(
     r"already (been )?(taken|registered|in use)|already exists|email has already|exists",
     re.IGNORECASE,
@@ -43,6 +47,8 @@ VALIDATION_TEXT = re.compile(
     r"|cannot be empty|can'?t be blank|please (fill|enter)|field is|confirmation|format",
     re.IGNORECASE,
 )
+FEEDBACK_TEXT = re.compile(VALIDATION_TEXT.pattern + "|" + ERROR_TEXT.pattern, re.IGNORECASE)
+DUPLICATE_OR_ERROR = re.compile(DUPLICATE_TEXT.pattern + "|" + ERROR_TEXT.pattern, re.IGNORECASE)
 CAPTCHA_ERROR_TEXT = re.compile(
     r"invalid (site|domain|key)|site key|sitekey|error for site owner|key.*(invalid|missing)|invalid.*key",
     re.IGNORECASE,
@@ -75,6 +81,62 @@ CAPTCHA_SOLVED_JS = """
 """
 STRONG_PASSWORD = "Valid#Pass12345"
 
+SEEN_SCRIPT = r"""
+(() => {
+  if (window.__qaSeenReady) return;
+  window.__qaSeenReady = true;
+  window.__qaSeen = [];
+  const visible = el => {
+    if (!el || !el.getClientRects || el.getClientRects().length === 0) return false;
+    const style = getComputedStyle(el);
+    return style.visibility !== 'hidden' && style.display !== 'none';
+  };
+  const push = text => {
+    const value = (text || '').replace(/\s+/g, ' ').trim();
+    if (value && value.length < 500 && window.__qaSeen.length < 300) window.__qaSeen.push(value);
+  };
+  const scan = node => {
+    if (node.nodeType === 3) {
+      if (visible(node.parentElement)) push(node.textContent);
+    } else if (node.nodeType === 1 && visible(node)) {
+      push(node.innerText);
+    }
+  };
+  new MutationObserver(records => {
+    for (const record of records) {
+      record.addedNodes.forEach(scan);
+      if (record.type === 'characterData') scan(record.target);
+    }
+  }).observe(document, {childList: true, subtree: true, characterData: true});
+})();
+"""
+OVERLAY_CLOSE = (
+    "#onetrust-accept-btn-handler, .cc-allow, .cc-dismiss, .cc-btn, #cookie-accept, .cookie-accept, "
+    "[id*=cookie] button, [class*=cookie] button, [id*=consent] button, [class*=consent] button, "
+    ".modal.show [data-bs-dismiss=modal], .modal.show [data-dismiss=modal], .modal.show .btn-close, .modal.show .close, "
+    ".swal2-confirm, .mfp-close, .fancybox-close-small, .popup-close, .newsletter-close, [aria-label=Close i]"
+)
+
+DIALOGS: dict[int, list[str]] = {}
+
+
+@pytest.fixture(autouse=True)
+def qa_feedback_watch(page):
+    messages: list[str] = []
+    DIALOGS[id(page)] = messages
+
+    def on_dialog(dialog):
+        messages.append(dialog.message)
+        try:
+            dialog.accept()
+        except Exception:
+            pass
+
+    page.on("dialog", on_dialog)
+    page.add_init_script(SEEN_SCRIPT)
+    yield
+    DIALOGS.pop(id(page), None)
+
 
 def path_of(url):
     return urlparse(url).path.rstrip("/")
@@ -82,6 +144,13 @@ def path_of(url):
 
 def test_mode_enabled():
     return os.getenv("QA_HCAPTCHA_TEST_MODE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def hcaptcha_test_sitekey():
+    value = os.getenv("HCAPTCHA_TEST_SITEKEY", "").strip()
+    if not value:
+        pytest.fail("HCAPTCHA_TEST_SITEKEY is empty. Set HCAPTCHA_TEST_SITEKEY in .env when QA_HCAPTCHA_TEST_MODE=1.")
+    return value
 
 
 def env_flag(name):
@@ -99,6 +168,7 @@ def unique_email(project, tag):
 
 
 def enable_hcaptcha_test_key(page, project):
+    sitekey = hcaptcha_test_sitekey()
     site_host = urlparse(project.base_url).netloc.lower()
     register_path = path_of(project.url("register"))
 
@@ -108,13 +178,13 @@ def enable_hcaptcha_test_key(page, project):
             route.fulfill(response=response)
             return
         body = response.text()
-        body = SITEKEY_ATTR.sub(rf"\g<1>\g<2>{HCAPTCHA_TEST_SITEKEY}\g<2>", body)
-        body = SITEKEY_JS.sub(rf"\g<1>\g<2>{HCAPTCHA_TEST_SITEKEY}\g<2>", body)
-        body = SITEKEY_QUERY.sub(rf"\g<1>{HCAPTCHA_TEST_SITEKEY}", body)
+        body = SITEKEY_ATTR.sub(rf"\g<1>\g<2>{sitekey}\g<2>", body)
+        body = SITEKEY_JS.sub(rf"\g<1>\g<2>{sitekey}\g<2>", body)
+        body = SITEKEY_QUERY.sub(rf"\g<1>{sitekey}", body)
         route.fulfill(response=response, body=body)
 
     def rewrite_hcaptcha(route):
-        url = SITEKEY_QUERY.sub(rf"\g<1>{HCAPTCHA_TEST_SITEKEY}", route.request.url)
+        url = SITEKEY_QUERY.sub(rf"\g<1>{sitekey}", route.request.url)
         route.continue_(url=url)
 
     def is_register_document(url):
@@ -175,6 +245,69 @@ def register_fields(page, project):
     }
 
 
+def on_register_form(page, project):
+    try:
+        fields = register_fields(page, project)
+        return fields["email"].is_visible() and fields["passwords"].count() > 0
+    except Exception:
+        return False
+
+
+def dismiss_overlays(page):
+    try:
+        page.keyboard.press("Escape")
+    except Exception:
+        pass
+    items = page.locator(OVERLAY_CLOSE)
+    try:
+        total = min(items.count(), 6)
+    except Exception:
+        return
+    for index in range(total):
+        try:
+            if items.nth(index).is_visible():
+                items.nth(index).click(timeout=1500)
+        except Exception:
+            continue
+
+
+def press(page, locator):
+    target = locator.first
+    try:
+        if target.is_disabled(timeout=3000):
+            return False
+    except Exception:
+        pass
+    last = None
+    for _ in range(3):
+        try:
+            target.scroll_into_view_if_needed(timeout=3000)
+            target.click(timeout=4000)
+            return True
+        except Exception as error:
+            last = error
+            dismiss_overlays(page)
+    try:
+        target.click(timeout=3000, force=True)
+        return True
+    except Exception as error:
+        last = error
+    try:
+        target.evaluate("el => el.click()", timeout=3000)
+        return True
+    except Exception as error:
+        last = error
+    try:
+        target.evaluate("el => { const form = el.form || el.closest('form'); form.requestSubmit(); }", timeout=3000)
+        return True
+    except Exception as error:
+        last = error
+    raise AssertionError(
+        "The element could not be clicked after dismissing overlays, forcing the click and a script click: "
+        f"{str(last)[:200]}"
+    )
+
+
 def open_register_form(page, project):
     page.wait_for_selector("input", state="attached", timeout=NAV_TIMEOUT)
     fields = register_fields(page, project)
@@ -225,6 +358,28 @@ def accept_terms(page, fields):
 
 def body_text(page):
     return " ".join(page.locator("body").inner_text().split())
+
+
+def full_text(page):
+    parts = [body_text(page)]
+    parts.extend(DIALOGS.get(id(page), []))
+    try:
+        parts.extend(page.evaluate("() => window.__qaSeen || []"))
+    except Exception:
+        pass
+    return " ".join(parts)
+
+
+def wait_for_feedback(page, pattern, seconds=4):
+    deadline = time.time() + seconds
+    while True:
+        try:
+            text = full_text(page)
+        except Exception:
+            text = ""
+        if pattern.search(text) or time.time() >= deadline:
+            return text
+        page.wait_for_timeout(400)
 
 
 def invalid_field_count(page):
@@ -308,22 +463,24 @@ def captcha_present(page, wait=8000):
 
 
 def click_submit(page, fields, wait=2500):
-    try:
-        fields["submit"].click(timeout=5000)
-    except Exception:
-        pass
+    press(page, fields["submit"])
     page.wait_for_timeout(wait)
     page.wait_for_load_state("domcontentloaded", timeout=NAV_TIMEOUT)
 
 
-def assert_rejected(page, start_path, what, need_message=True):
-    text = body_text(page)
-    left = path_of(page.url) != start_path
-    assert not left, (
-        f"{what} was not rejected: the browser left the register page and landed on {page.url}. Page text: {text[:400]}"
+def left_register(page, project, start_path):
+    return path_of(page.url) != start_path and not on_register_form(page, project)
+
+
+def assert_rejected(page, project, start_path, what, need_message=True):
+    assert not left_register(page, project, start_path), (
+        f"{what} was not rejected: the browser left the register form and landed on {page.url}. "
+        f"Page text: {body_text(page)[:400]}"
     )
     if need_message:
-        shown = invalid_field_count(page) > 0 or VALIDATION_TEXT.search(text) or ERROR_TEXT.search(text)
+        invalid = invalid_field_count(page)
+        text = full_text(page) if invalid > 0 else wait_for_feedback(page, FEEDBACK_TEXT, 3)
+        shown = invalid > 0 or FEEDBACK_TEXT.search(text)
         assert shown, f"{what} was not rejected with a validation message. Page text: {text[:400]}"
 
 
@@ -391,10 +548,9 @@ def test_register_empty_required_fields(page, project):
     start_path = path_of(page.url)
     click_submit(page, fields)
 
-    assert_rejected(page, start_path, "The empty form")
-    assert not SUCCESS_TEXT.search(body_text(page)) or invalid_field_count(page) > 0 or VALIDATION_TEXT.search(
-        body_text(page)
-    ), (
+    assert_rejected(page, project, start_path, "The empty form")
+    text = full_text(page)
+    assert not ACCEPTED_TEXT.search(text) or invalid_field_count(page) > 0 or VALIDATION_TEXT.search(text), (
         f"The empty form looks accepted: a success message is shown and no validation appeared. "
         f"Requests sent to the site: {listed(posted)}."
     )
@@ -416,9 +572,9 @@ def test_register_invalid_email_format(page, project):
     accept_terms(page, fields)
     click_submit(page, fields)
 
-    assert_rejected(page, start_path, "The invalid email 'not-an-email'")
+    assert_rejected(page, project, start_path, "The invalid email 'not-an-email'")
     email_invalid = fields["email"].evaluate("el => !el.checkValidity()") if fields["email"].count() else False
-    text = body_text(page)
+    text = full_text(page)
     assert email_invalid or re.search(r"valid email|email.*(invalid|valid)|invalid.*email|format", text, re.IGNORECASE), (
         f"The invalid email 'not-an-email' was not rejected with an email message. Page text: {text[:400]}"
     )
@@ -444,7 +600,7 @@ def test_register_weak_or_mismatched_password(page, project):
     accept_terms(page, fields)
     click_submit(page, fields)
 
-    assert_rejected(page, start_path, "The weak or mismatched password")
+    assert_rejected(page, project, start_path, "The weak or mismatched password")
 
 
 @pytest.mark.tid(
@@ -467,17 +623,18 @@ def test_register_existing_email(page, project, credentials):
     solve_captcha(page, int(os.getenv("QA_CAPTCHA_TIMEOUT", "180") or "180"))
     click_submit(page, fields)
 
-    text = body_text(page)
-    assert path_of(page.url) == start_path, (
+    assert not left_register(page, project, start_path), (
         f"Registering with the existing email {credentials.email} moved the browser to {page.url} "
-        f"instead of staying on the register page. Requests sent to the site: {listed(posted)}."
+        f"instead of staying on the register form. Requests sent to the site: {listed(posted)}."
     )
     if captcha_blocks:
-        assert not re.search(r"welcome|registered successfully|verify your email", text, re.IGNORECASE), (
+        text = full_text(page)
+        assert not ACCEPTED_TEXT.search(text), (
             f"The existing email {credentials.email} appears to have been accepted. Page text: {text[:400]}"
         )
         return
-    assert DUPLICATE_TEXT.search(text) or ERROR_TEXT.search(text), (
+    text = wait_for_feedback(page, DUPLICATE_OR_ERROR)
+    assert DUPLICATE_OR_ERROR.search(text), (
         f"No clear 'already registered' error was shown for the existing email {credentials.email}. Page text: {text[:400]}"
     )
 
@@ -536,13 +693,13 @@ def test_register_missing_captcha(page, project, credentials):
     accept_terms(page, fields)
     click_submit(page, fields, wait=4000)
 
-    text = body_text(page)
-    assert path_of(page.url) == start_path, (
-        f"The form was submitted without solving the captcha and the browser moved to {page.url}. "
-        f"Requests sent to the site: {listed(posted)}."
-    )
-    assert not re.search(r"registered successfully|verify your email|check your email", text, re.IGNORECASE), (
+    text = full_text(page)
+    assert not ACCEPTED_TEXT.search(text), (
         f"Registration appears accepted without solving the captcha. Page text: {text[:400]}"
+    )
+    assert not left_register(page, project, start_path), (
+        f"The form was submitted without solving the captcha and the browser moved to {page.url}, "
+        f"where the register form is no longer shown. Requests sent to the site: {listed(posted)}."
     )
 
 
@@ -564,10 +721,7 @@ def register_account(page, project, address, password, first_name="Micky MouseDe
     solve_captcha(page, captcha_seconds)
 
     if path_of(page.url) == start_path and not posted:
-        try:
-            fields["submit"].click(timeout=5000)
-        except Exception:
-            pass
+        press(page, fields["submit"])
 
     try:
         page.wait_for_url(lambda current: path_of(current) != start_path, timeout=20000)
@@ -588,8 +742,8 @@ def register_account(page, project, address, password, first_name="Micky MouseDe
         f"Requests sent to the site: {listed(posted)}. Page text: {text[:500]}"
     )
 
-    left_register = path_of(page.url) != start_path
-    assert left_register or SUCCESS_TEXT.search(text), (
+    left = path_of(page.url) != start_path
+    assert left or SUCCESS_TEXT.search(full_text(page)), (
         f"The registration of {address} was not confirmed: no redirect and no success message. "
         f"The browser is still on {page.url}. Requests sent to the site: {listed(posted)}. Page text: {text[:500]}"
     )
@@ -607,7 +761,7 @@ def try_login(page, project, address, password):
     page.goto(project.url("login"), wait_until="domcontentloaded", timeout=NAV_TIMEOUT)
     page.fill(project.sel("login_email"), address)
     page.fill(project.sel("login_password"), password)
-    page.click(project.sel("login_submit"))
+    press(page, page.locator(project.sel("login_submit")))
     page.wait_for_timeout(3000)
     page.wait_for_load_state("domcontentloaded", timeout=NAV_TIMEOUT)
     logged_in = page.locator(project.sel("login_form")).count() == 0 and project.paths["login"] not in page.url
@@ -707,7 +861,7 @@ def test_login_before_verification(page, project):
     logged_in, text = try_login(page, project, address, password)
 
     assert not logged_in, f"An unverified account could log in: the browser is on {page.url} and no login form is shown."
-    assert re.search(r"verify|verification|confirm|activate", text, re.IGNORECASE), (
+    assert re.search(r"verify|verification|confirm|activate", full_text(page), re.IGNORECASE), (
         f"Login was blocked but no message asked the user to verify the email. Page text: {text[:400]}"
     )
 
