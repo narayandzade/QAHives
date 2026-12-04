@@ -2,7 +2,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.services import activity, doctor
 from app.web.templating import templates
@@ -28,16 +28,22 @@ router = APIRouter(prefix="/doctor", dependencies=[Depends(require_enabled), Dep
 
 
 def render(request: Request, context: dict):
-    return templates.TemplateResponse(
-        request,
-        "doctor.html",
-        {"active": "doctor", "reports": doctor.list_reports(), "sites": doctor.load_sites(), **context},
-    )
+    base = {
+        "active": "doctor",
+        "reports": doctor.list_reports(),
+        "sites": doctor.load_sites(),
+        "ai": doctor.ai_provider(),
+        "scans": None,
+        "selected": [],
+        "preview": None,
+        "fixes": [],
+    }
+    return templates.TemplateResponse(request, "doctor.html", {**base, **context})
 
 
 @router.get("")
 def doctor_home(request: Request):
-    return render(request, {"scans": None, "selected": []})
+    return render(request, {})
 
 
 @router.post("/scan")
@@ -54,6 +60,21 @@ def doctor_scan(request: Request, sites: list[str] = Form([])):
         warnings=sum(doctor.counts(scan)["warn"] for scan in scans),
     )
     return render(request, {"scans": scans, "selected": sites})
+
+
+@router.post("/explain")
+def doctor_explain(site: str = Form(...)):
+    result = doctor.explain(site, doctor.load_sites())
+    if result is None:
+        raise HTTPException(status_code=404)
+    return JSONResponse(result)
+
+
+@router.post("/preview")
+def doctor_preview(request: Request, fix: list[str] = Form([])):
+    if not fix:
+        return RedirectResponse("/doctor", status_code=303)
+    return render(request, {"preview": doctor.preview(fix, doctor.load_sites()), "fixes": fix})
 
 
 @router.post("/apply")

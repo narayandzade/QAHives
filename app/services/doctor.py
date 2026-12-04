@@ -1,13 +1,17 @@
+import difflib
 import hashlib
 import json
+import os
 import re
 import subprocess
 from collections.abc import Callable, Iterator
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
 from dotenv import dotenv_values
+
+from app.services import doctor_ai
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = ROOT / ".env"
@@ -16,15 +20,23 @@ REPORTS_DIR = DATA_DIR / "reports"
 BACKUPS_DIR = DATA_DIR / "backups"
 SCAN_DEPTH = 2
 SKIP_DIRS = {"vendor", "node_modules", "storage", "public", "cgi-bin", "tmp", "cache", "logs"}
+LOG_DAYS = 7
+LOG_FILES = 2
+LOG_GROUPS = 5
+DIFF_LINES = 300
 
 Transform = Callable[[str], str]
 Edit = tuple[str, Transform]
 
 LEVELS = {"error": 0, "warn": 1, "info": 2, "ok": 3}
 REPORT_ID = re.compile(r"^\d{8}-\d{6}$")
-LOG_ERROR = re.compile(r"^\[[\d\- :]+\]\s+\w+\.ERROR:\s*(.+)$", re.M)
+LOG_ERROR = re.compile(r"^\[([\d\- :]+)\]\s+\w+\.ERROR:\s*(.+)$", re.M)
 OPEN_FORM = re.compile(r"<form\b(?:\{\{.*?\}\}|\{!!.*?!!\}|\{(?![{!])|[^>{])*?>", re.S | re.I)
 CLOSE_FORM = re.compile(r"</form>", re.I)
+PROTECTED_BLOCKS = re.compile(
+    r"<script\b.*?</script>|<template\b.*?</template>|@verbatim.*?@endverbatim|\{\{--.*?--\}\}|<!--.*?-->",
+    re.S | re.I,
+)
 POST_METHOD = re.compile(r"""method\s*=\s*["']post["']""", re.I)
 ACTION_ATTR = re.compile(r"""action\s*=\s*["']([^"']+)["']""", re.I)
 CSRF_TOKEN = re.compile(r"""@csrf|csrf_field\s*\(|csrf_token\s*\(|name\s*=\s*["']_token["']""", re.I)
@@ -34,14 +46,21 @@ SESSION_PATH_LITERAL = re.compile(r"""(['"]path['"]\s*=>\s*)(['"][^'"]*['"])(\s*
 LOCAL_HOST = re.compile(r"(localhost|127\.0\.0\.1|\.test$|\.local$)", re.I)
 
 
-def finding(level, code, title, detail="", fix="", edits: list[Edit] | None = None):
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def finding(level, code, title, detail="", fix="", edits: list[Edit] | None = None, key=""):
+    items = edits or []
     return {
+        "id": digest(f"{code}|{title}|{key or detail}".encode())[:10],
         "level": level,
         "code": code,
         "title": title,
         "detail": detail,
         "fix": fix,
-        "edits": edits or [],
+        "edits": items,
+        "safe": bool(items) and all(rel == ".env" for rel, _ in items),
     }
 
 
@@ -49,10 +68,6 @@ def ensure_dirs():
     DATA_DIR.mkdir(mode=0o700, exist_ok=True)
     REPORTS_DIR.mkdir(exist_ok=True)
     BACKUPS_DIR.mkdir(exist_ok=True)
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def now():
@@ -92,10 +107,12 @@ def walk(directory: Path, depth: int) -> Iterator[Path]:
 
 def unique_name(base: Path, path: Path, taken: set[str]) -> str:
     try:
-        relative = path.relative_to(base).as_posix()
+        parts = list(path.relative_to(base).parts)
     except ValueError:
-        relative = path.name
-    name = re.sub(r"[^A-Za-z0-9_-]+", "_", relative.replace("/", "-")).strip("_") or "site"
+        parts = [path.name]
+    if len(parts) > 1 and parts[-1] == "public_html":
+        parts = parts[:-1]
+    name = re.sub(r"[^A-Za-z0-9_-]+", "_", "-".join(parts)).strip("_") or "site"
     candidate = name
     counter = 2
     while candidate in taken:
@@ -168,8 +185,11 @@ def env_session_config(text: str) -> str:
 
 
 def add_csrf(text: str, host: str) -> str:
+    blocked = [(m.start(), m.end()) for m in PROTECTED_BLOCKS.finditer(text)]
     points = []
     for match in OPEN_FORM.finditer(text):
+        if any(start <= match.start() < end for start, end in blocked):
+            continue
         opening = match.group(0)
         if not POST_METHOD.search(opening):
             continue
@@ -224,10 +244,21 @@ def tail(path, size=200000):
         return handle.read().decode("utf-8", errors="ignore")
 
 
+def owner_command(root, command):
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        try:
+            owner = Path(root).owner()
+        except (KeyError, OSError):
+            owner = ""
+        if owner and owner != "root":
+            return ["runuser", "-u", owner, "--", *command]
+    return list(command)
+
+
 def run_php(php, root, *args):
     try:
         done = subprocess.run(
-            [php, *args], cwd=root, capture_output=True, text=True, timeout=60
+            owner_command(root, [php, *args]), cwd=root, capture_output=True, text=True, timeout=60
         )
     except (OSError, subprocess.TimeoutExpired):
         return False, ""
@@ -268,7 +299,8 @@ def check_env(site, root, env, others):
             "Set APP_URL to the public URL of this site",
         ))
     mine = cookie_name(root, env)
-    clashes = sorted(n for n, c in others.items() if c == mine)
+    host = urlparse(site["url"]).netloc.lower()
+    clashes = sorted(name for name, cookie in others.items() if cookie == mine)
     if clashes:
         new_cookie = f"{slug(site['name'])}_session"
         path = urlparse(site["url"]).path.rstrip("/") or "/"
@@ -278,8 +310,8 @@ def check_env(site, root, env, others):
         if (root / "config" / "session.php").is_file():
             edits.append(("config/session.php", env_session_config))
         found.append(finding(
-            "error", "SESSION_COOKIE", "Session cookie name is shared with other sites",
-            f"{mine} is also used by: {', '.join(clashes)}. Shared cookies overwrite each other's sessions: 419, logout after payment, wrong user data.",
+            "error", "SESSION_COOKIE", "Session cookie name is shared with other sites on the same domain",
+            f"{mine} is also used on {host} by: {', '.join(clashes)}. Shared cookies overwrite each other's sessions: 419, logout after payment, wrong user data.",
             f"Set SESSION_COOKIE={new_cookie} and SESSION_PATH={path}",
             edits,
         ))
@@ -371,14 +403,38 @@ def check_code(site, root):
 
 def check_log(root):
     logs_dir = root / "storage" / "logs"
-    logs = sorted(logs_dir.glob("*.log"), key=lambda p: p.stat().st_mtime) if logs_dir.is_dir() else []
+    logs = sorted(logs_dir.glob("*.log"), key=lambda p: p.stat().st_mtime)[-LOG_FILES:] if logs_dir.is_dir() else []
     if not logs:
         return [finding("info", "LOG", "No log file yet")]
-    messages = LOG_ERROR.findall(tail(logs[-1]))
-    recent = list(dict.fromkeys(m[:300] for m in reversed(messages)))[:5]
-    if not recent:
-        return [finding("ok", "LOG", "No recent errors in the log")]
-    return [finding("error", "LOG", "Recent error in the log", m, "Fix the cause shown in this entry") for m in recent]
+    cutoff = datetime.now() - timedelta(days=LOG_DAYS)
+    groups: dict[str, dict] = {}
+    for path in logs:
+        for stamp, message in LOG_ERROR.findall(tail(path)):
+            try:
+                when = datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                continue
+            if when < cutoff:
+                continue
+            key = message[:200]
+            entry = groups.setdefault(key, {"key": key, "message": message[:300], "count": 0, "last": when})
+            entry["count"] += 1
+            if when > entry["last"]:
+                entry["last"] = when
+    if not groups:
+        return [finding("ok", "LOG", f"No errors in the log in the last {LOG_DAYS} days")]
+    ordered = sorted(groups.values(), key=lambda g: g["last"], reverse=True)[:LOG_GROUPS]
+    return [
+        finding(
+            "error",
+            "LOG",
+            "Recent error in the log",
+            f"{g['message']} ({g['count']}x, last {g['last'].strftime('%Y-%m-%d %H:%M')})",
+            doctor_ai.hint_for(g["message"]),
+            key=g["key"],
+        )
+        for g in ordered
+    ]
 
 
 def scan(site, sites):
@@ -389,9 +445,12 @@ def scan(site, sites):
             "version": "unknown",
             "items": [finding("error", "PATH", "Laravel root not found", f"{root} must exist and contain artisan.", "Check that the project folder still exists")],
         }
+    host = urlparse(site["url"]).netloc.lower()
     others = {}
     for other in sites:
-        if other["name"] == site["name"]:
+        if other["name"] == site["name"] or not host:
+            continue
+        if urlparse(other["url"]).netloc.lower() != host:
             continue
         other_root = Path(other["path"])
         other_env = read_env(other_root)
@@ -411,6 +470,113 @@ def counts(result):
 
 def action(site, code, title, file, status, detail=""):
     return {"site": site, "code": code, "title": title, "file": file, "status": status, "detail": detail}
+
+
+def ai_provider():
+    return doctor_ai.active_provider(ENV_FILE)
+
+
+def explain(name, sites):
+    site = find_site(sites, name)
+    if site is None:
+        return None
+    result = scan(site, sites)
+    pending = [i for i in result["items"] if not i["edits"] and i["level"] in ("error", "warn")]
+    return doctor_ai.explain(ENV_FILE, pending, result["version"])
+
+
+def parse_selection(selected, sites):
+    wanted: dict[str, tuple[dict, set[str]]] = {}
+    for value in selected:
+        name, _, code = value.partition("|")
+        site = find_site(sites, name)
+        if site is not None and code:
+            wanted.setdefault(name, (site, set()))[1].add(code)
+    return wanted
+
+
+def build_plan(site, codes, sites):
+    root = Path(site["path"])
+    before = scan(site, sites)
+    picked = [i for i in before["items"] if i["code"] in codes and i["edits"]]
+    skipped = sorted(codes - {i["code"] for i in picked})
+    per_file: dict[str, list] = {}
+    for entry in picked:
+        for rel, transform in entry["edits"]:
+            per_file.setdefault(rel, []).append((entry, transform))
+    files = []
+    for rel, steps in per_file.items():
+        row = {"rel": rel, "steps": steps, "data": b"", "text": "", "updated": "", "touched": [], "error": ""}
+        try:
+            data = (root / rel).read_bytes()
+            text = data.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            row["error"] = str(error)
+            files.append(row)
+            continue
+        updated = text
+        touched = []
+        for entry, transform in steps:
+            result = transform(updated)
+            if result != updated:
+                touched.append(entry)
+                updated = result
+        row.update(data=data, text=text, updated=updated, touched=touched)
+        files.append(row)
+    return {"site": site, "root": root, "before": before, "skipped": skipped, "files": files}
+
+
+def diff_lines(rel, before, after):
+    context = 0 if rel == ".env" else 2
+    rows = []
+    added = 0
+    removed = 0
+    for line in difflib.unified_diff(
+        before.splitlines(), after.splitlines(), fromfile=rel, tofile=rel, lineterm="", n=context
+    ):
+        if line.startswith("+++") or line.startswith("---"):
+            continue
+        if line.startswith("@@"):
+            kind = "hunk"
+        elif line.startswith("+"):
+            kind = "add"
+            added += 1
+        elif line.startswith("-"):
+            kind = "del"
+            removed += 1
+        else:
+            kind = "ctx"
+        rows.append({"kind": kind, "text": line})
+    return rows[:DIFF_LINES], added, removed, len(rows) > DIFF_LINES
+
+
+def preview(selected, sites):
+    results = []
+    for name, (site, codes) in parse_selection(selected, sites).items():
+        plan = build_plan(site, codes, sites)
+        files = []
+        for row in plan["files"]:
+            if row["error"]:
+                files.append({
+                    "file": row["rel"], "status": "failed", "detail": row["error"], "codes": [],
+                    "diff": [], "added": 0, "removed": 0, "truncated": False,
+                })
+                continue
+            if not row["touched"]:
+                continue
+            rows, added, removed, truncated = diff_lines(row["rel"], row["text"], row["updated"])
+            files.append({
+                "file": row["rel"], "status": "change", "detail": "",
+                "codes": [e["code"] for e in row["touched"]],
+                "diff": rows, "added": added, "removed": removed, "truncated": truncated,
+            })
+        results.append({
+            "site": name,
+            "version": plan["before"]["version"],
+            "files": files,
+            "skipped": plan["skipped"],
+        })
+    return results
 
 
 def save_report(report):
@@ -457,12 +623,7 @@ def clear_caches(php, root, name, actions):
 
 
 def apply(selected, sites):
-    wanted: dict[str, tuple[dict, set[str]]] = {}
-    for value in selected:
-        name, _, code = value.partition("|")
-        site = find_site(sites, name)
-        if site is not None and code:
-            wanted.setdefault(name, (site, set()))[1].add(code)
+    wanted = parse_selection(selected, sites)
     if not wanted:
         return None
     ensure_dirs()
@@ -473,39 +634,32 @@ def apply(selected, sites):
     summaries = []
     for name, (site, codes) in wanted.items():
         php = site.get("php", "php")
-        root = Path(site["path"])
-        before = scan(site, sites)
-        picked = [i for i in before["items"] if i["code"] in codes and i["edits"]]
-        found_codes = {i["code"] for i in picked}
-        for code in sorted(codes - found_codes):
+        plan = build_plan(site, codes, sites)
+        root = plan["root"]
+        before = plan["before"]
+        for code in plan["skipped"]:
             actions.append(action(name, code, code, "", "skipped", "No automatic fix available or the issue is already gone"))
-        per_file = {}
-        for entry in picked:
-            for rel, transform in entry["edits"]:
-                per_file.setdefault(rel, []).append((entry, transform))
         site_changed = False
-        for rel, steps in per_file.items():
+        for row in plan["files"]:
+            rel = row["rel"]
             path = root / rel
-            try:
-                data = path.read_bytes()
-                text = data.decode("utf-8")
-            except (OSError, UnicodeDecodeError) as error:
-                for entry, _ in steps:
-                    actions.append(action(name, entry["code"], entry["title"], rel, "failed", str(error)))
+            if row["error"]:
+                for entry, _ in row["steps"]:
+                    actions.append(action(name, entry["code"], entry["title"], rel, "failed", row["error"]))
                 continue
-            updated = text
-            touched = []
-            for entry, transform in steps:
-                result = transform(updated)
-                if result != updated:
-                    touched.append(entry)
-                    updated = result
+            touched = row["touched"]
             if not touched:
                 continue
+            data = row["data"]
             backup = backup_root / name / rel
-            backup.parent.mkdir(parents=True, exist_ok=True)
-            backup.write_bytes(data)
-            new_data = updated.encode("utf-8")
+            try:
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                backup.write_bytes(data)
+            except OSError as error:
+                for entry in touched:
+                    actions.append(action(name, entry["code"], entry["title"], rel, "failed", f"Backup failed, file not changed: {error}"))
+                continue
+            new_data = row["updated"].encode("utf-8")
             try:
                 path.write_bytes(new_data)
             except OSError as error:

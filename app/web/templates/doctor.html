@@ -2,120 +2,382 @@
 {% block title %}Doctor · QAHives{% endblock %}
 {% block content %}
 {% set tones = {"error": "danger", "warn": "warning", "info": "secondary", "ok": "success"} %}
-<h1 class="h4 mb-3"><i class="bi bi-heart-pulse" aria-hidden="true"></i> Doctor</h1>
+{% set icons = {"error": "bi-x-octagon-fill", "warn": "bi-exclamation-triangle-fill", "info": "bi-info-circle-fill", "ok": "bi-check-circle-fill"} %}
+{% set ai_labels = {"anthropic": "Claude AI", "openai": "OpenAI", "rules": "Built-in rules"} %}
+{% set step = 3 if preview else (2 if scans else 1) %}
+<style>
+  .dr{--dr-radius:.9rem;--dr-ease:cubic-bezier(.2,.7,.2,1)}
+  .dr-rise{opacity:0;transform:translateY(10px);animation:dr-rise .45s var(--dr-ease) forwards;animation-delay:calc(var(--i,0)*45ms)}
+  @keyframes dr-rise{to{opacity:1;transform:none}}
+  .dr-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:1.25rem}
+  .dr-head h1{margin:0}
+  .dr-ai{display:inline-flex;align-items:center;gap:.5rem;padding:.35rem .85rem;border-radius:999px;font-size:.8125rem;font-weight:600;border:1px solid var(--bs-border-color);background:var(--bs-body-bg)}
+  .dr-dot{width:.5rem;height:.5rem;border-radius:50%;background:var(--bs-success);animation:dr-pulse 2s infinite}
+  .dr-ai[data-mode="rules"] .dr-dot{background:var(--bs-secondary);animation:none}
+  @keyframes dr-pulse{0%{box-shadow:0 0 0 0 rgba(var(--bs-success-rgb),.5)}70%{box-shadow:0 0 0 .45rem rgba(var(--bs-success-rgb),0)}100%{box-shadow:0 0 0 0 rgba(var(--bs-success-rgb),0)}}
+  .dr-steps{display:flex;gap:.5rem;list-style:none;padding:0;margin:0 0 1.5rem}
+  .dr-steps li{flex:1;display:flex;align-items:center;gap:.6rem;min-width:0;padding:.6rem .8rem;border:1px solid var(--bs-border-color);border-radius:var(--dr-radius);background:var(--bs-body-bg);color:var(--bs-secondary-color);font-weight:600;font-size:.875rem;transition:border-color .25s,box-shadow .25s,color .25s}
+  .dr-steps li b{width:1.6rem;height:1.6rem;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--bs-tertiary-bg);font-size:.8rem;transition:background .25s,color .25s}
+  .dr-steps li.is-on{color:var(--bs-body-color);border-color:var(--bs-primary);box-shadow:0 0 0 .2rem rgba(var(--bs-primary-rgb),.12)}
+  .dr-steps li.is-on b{background:var(--bs-primary);color:#fff}
+  .dr-steps li.is-done b{background:var(--bs-success);color:#fff}
+  @media(max-width:575.98px){.dr-steps li{justify-content:center;padding:.5rem}.dr-steps li span{display:none}}
+  .dr-card{border:1px solid var(--bs-border-color);border-radius:var(--dr-radius);background:var(--bs-body-bg);overflow:hidden;margin-bottom:1.25rem;box-shadow:0 1px 2px rgba(0,0,0,.04);transition:box-shadow .25s,border-color .25s}
+  .dr-card:hover{box-shadow:0 .5rem 1.25rem rgba(0,0,0,.06)}
+  .dr-card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding:.9rem 1rem;border-bottom:1px solid var(--bs-border-color);background:var(--bs-tertiary-bg)}
+  .dr-card-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding:.8rem 1rem;border-top:1px solid var(--bs-border-color)}
+  .dr-search{position:relative;min-width:12rem;flex:0 1 18rem}
+  .dr-search i{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);color:var(--bs-secondary-color);pointer-events:none}
+  .dr-search input{padding-left:2rem;border-radius:999px}
+  .dr-scroll{max-height:28rem;overflow:auto}
+  .dr-table{margin:0}
+  .dr-table tbody tr{transition:background .15s}
+  .dr-table tbody tr:hover{background:var(--bs-tertiary-bg)}
+  .dr-table label{cursor:pointer;margin:0;font-weight:600}
+  .dr-find{display:flex;gap:.85rem;padding:.95rem 1rem;border-top:1px solid var(--bs-border-color);transition:background .15s}
+  .dr-find:first-child{border-top:0}
+  .dr-find:hover{background:var(--bs-tertiary-bg)}
+  .dr-check{width:1.5rem;flex:none;padding-top:.15rem}
+  .dr-ico{font-size:1.1rem;line-height:1.4}
+  .dr-ico.is-error{color:var(--bs-danger)}
+  .dr-ico.is-warn{color:var(--bs-warning)}
+  .dr-ico.is-info{color:var(--bs-secondary)}
+  .dr-ico.is-ok{color:var(--bs-success)}
+  .dr-body{flex:1;min-width:0;overflow-wrap:anywhere}
+  .dr-chip{display:inline-flex;align-items:center;gap:.3rem;padding:.12rem .5rem;border-radius:999px;font-size:.72rem;font-weight:600;background:var(--bs-tertiary-bg);border:1px solid var(--bs-border-color);vertical-align:middle}
+  .dr-chip.is-safe{background:rgba(var(--bs-success-rgb),.12);border-color:rgba(var(--bs-success-rgb),.35);color:var(--bs-success-text-emphasis,var(--bs-success))}
+  .dr-chip.is-code{background:rgba(var(--bs-warning-rgb),.15);border-color:rgba(var(--bs-warning-rgb),.4);color:var(--bs-warning-text-emphasis,inherit)}
+  .dr-count{display:inline-flex;align-items:center;gap:.3rem;font-size:.8rem;font-weight:700}
+  .dr-aibox{margin-top:.65rem;padding:.75rem .9rem;border-radius:.7rem;background:rgba(var(--bs-primary-rgb),.06);border:1px dashed rgba(var(--bs-primary-rgb),.35);font-size:.875rem;animation:dr-rise .35s var(--dr-ease)}
+  .dr-aibox ol{margin:.35rem 0 0;padding-left:1.1rem}
+  .dr-aibox small{display:block;margin-top:.5rem;color:var(--bs-secondary-color)}
+  .dr-bar{position:sticky;bottom:.75rem;display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;padding:.75rem 1rem;margin-bottom:1.5rem;border:1px solid var(--bs-border-color);border-radius:var(--dr-radius);background:color-mix(in srgb,var(--bs-body-bg) 88%,transparent);backdrop-filter:blur(10px);box-shadow:0 .5rem 1.5rem rgba(0,0,0,.08);z-index:5}
+  @media(max-width:575.98px){.dr-bar{flex-direction:column;align-items:stretch}.dr-bar .btn{width:100%}}
+  .dr-file{border-top:1px solid var(--bs-border-color);padding:.9rem 1rem}
+  .dr-diff{margin-top:.6rem;overflow-x:auto;border-radius:.65rem;background:var(--bs-tertiary-bg);font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .dr-line{min-height:1.55em;padding:0 .8rem;white-space:pre}
+  .dr-line.dr-add{background:rgba(var(--bs-success-rgb),.16)}
+  .dr-line.dr-del{background:rgba(var(--bs-danger-rgb),.16)}
+  .dr-line.dr-hunk{background:rgba(var(--bs-primary-rgb),.09);color:var(--bs-secondary-color)}
+  .dr .btn{transition:transform .15s,box-shadow .2s}
+  .dr .btn:active{transform:scale(.98)}
+  @media(prefers-reduced-motion:reduce){.dr *{animation:none!important;transition:none!important}.dr-rise{opacity:1!important;transform:none!important}}
+</style>
 
-{% if not sites %}
-<div class="alert alert-warning">No Laravel sites were detected next to QAHives. Set DOCTOR_SCAN_ROOTS in .env to the folder that contains your sites.</div>
-{% else %}
-<form method="post" action="/doctor/scan" class="card mb-4">
-  <div class="card-header"><strong>1. Select sites to scan</strong> <span class="text-muted small">({{ sites|length }} detected automatically)</span></div>
-  <div class="table-responsive">
-    <table class="table align-middle mb-0">
-      <thead>
-        <tr>
-          <th style="width:2.5rem"><input class="form-check-input" type="checkbox" data-check-all=".site-box" aria-label="Select all sites"></th>
-          <th>Site</th>
-          <th>URL</th>
-          <th>Path</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for s in sites %}
-        <tr>
-          <td><input class="form-check-input site-box" type="checkbox" name="sites" value="{{ s.name }}"{% if s.name in selected %} checked{% endif %}></td>
-          <td><strong>{{ s.name }}</strong></td>
-          <td>{{ s.url or "-" }}</td>
-          <td class="text-muted small">{{ s.path }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+<div class="dr">
+  <div class="dr-head dr-rise">
+    <h1 class="h4"><i class="bi bi-heart-pulse" aria-hidden="true"></i> Doctor</h1>
+    <span class="dr-ai" data-mode="{{ ai }}" title="Used only to explain findings that have no automatic fix">
+      <span class="dr-dot" aria-hidden="true"></span>
+      <i class="bi bi-stars" aria-hidden="true"></i>
+      {{ ai_labels[ai] }}
+    </span>
   </div>
-  <div class="card-footer text-end">
-    <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Scan selected</button>
-  </div>
-</form>
-{% endif %}
 
-{% if scans %}
-<form method="post" action="/doctor/apply" data-confirm="A backup of every changed file is taken first. You can roll back from the report." data-confirm-title="Apply fixes?" data-confirm-button="Apply fixes" data-confirm-tone="warning">
-  <h2 class="h5 mb-3">2. Choose fixes</h2>
-  {% for scan in scans %}
-  <div class="card mb-3">
-    <div class="card-header d-flex justify-content-between align-items-center">
-      <span>
-        <input class="form-check-input me-2" type="checkbox" data-check-all=".fix-{{ scan.site.name }}" aria-label="Select all fixes for {{ scan.site.name }}" checked>
-        <strong>{{ scan.site.name }}</strong>
-      </span>
-      <span class="text-muted small">{{ scan.version }}</span>
+  <ol class="dr-steps dr-rise" style="--i:1">
+    <li class="{{ 'is-done' if step > 1 else 'is-on' }}"><b>1</b><span>Select</span></li>
+    <li class="{{ 'is-done' if step > 2 else ('is-on' if step == 2 else '') }}"><b>2</b><span>Review</span></li>
+    <li class="{{ 'is-on' if step == 3 else '' }}"><b>3</b><span>Preview</span></li>
+    <li><b>4</b><span>Apply</span></li>
+  </ol>
+
+  {% if not sites %}
+  <div class="alert alert-warning dr-rise" style="--i:2">No Laravel sites were detected. Set DOCTOR_SCAN_ROOTS in .env to the folder that contains your sites.</div>
+  {% elif not preview %}
+  <form method="post" action="/doctor/scan" class="dr-card dr-rise" style="--i:2" data-loading>
+    <div class="dr-card-head">
+      <div><strong>Select sites to scan</strong> <span class="text-muted small ms-1">{{ sites|length }} detected</span></div>
+      <div class="dr-search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input type="search" class="form-control form-control-sm" placeholder="Filter sites" data-filter aria-label="Filter sites">
+      </div>
     </div>
-    <ul class="list-group list-group-flush">
-      {% for i in scan["items"] %}
-      <li class="list-group-item d-flex gap-3">
-        <div class="pt-1" style="width:1.5rem">
-          {% if i.edits %}
-          <input class="form-check-input fix-{{ scan.site.name }}" type="checkbox" name="fix" value="{{ scan.site.name }}|{{ i.code }}"{% if i.level in ["error", "warn"] %} checked{% endif %}>
-          {% endif %}
-        </div>
-        <div class="flex-grow-1">
-          <span class="badge text-bg-{{ tones[i.level] }} me-1">{{ i.level }}</span>
-          <span class="badge text-bg-light me-1">{{ i.code }}</span>
-          <strong>{{ i.title }}</strong>
-          {% if i.edits %}
-          <span class="badge text-bg-success ms-1">auto-fix</span>
-          {% elif i.level in ["error", "warn"] %}
-          <span class="badge text-bg-secondary ms-1">manual</span>
-          {% endif %}
-          {% if i.detail %}<div class="small text-muted mt-1">{{ i.detail }}</div>{% endif %}
-          {% if i.fix %}<div class="small mt-1"><strong>Fix:</strong> {{ i.fix }}</div>{% endif %}
-        </div>
-      </li>
-      {% endfor %}
-    </ul>
-  </div>
-  {% endfor %}
-  <div class="text-end mb-4">
-    <button class="btn btn-danger" type="submit"><i class="bi bi-wrench-adjustable" aria-hidden="true"></i> Apply selected fixes</button>
-  </div>
-</form>
-{% endif %}
-
-<div class="card">
-  <div class="card-header"><strong>Reports</strong></div>
-  {% if reports %}
-  <div class="table-responsive">
-    <table class="table align-middle mb-0">
-      <thead>
-        <tr><th>Report</th><th>Created</th><th>Sites</th><th>Applied</th><th>Failed</th><th>Status</th></tr>
-      </thead>
-      <tbody>
-        {% for r in reports %}
-        <tr>
-          <td><a href="/doctor/reports/{{ r.id }}">{{ r.id }}</a></td>
-          <td>{{ r.created }}</td>
-          <td>{{ r.sites }}</td>
-          <td>{{ r.applied }}</td>
-          <td>{{ r.failed }}</td>
-          <td>{% if r.rolled_back %}<span class="badge text-bg-secondary">rolled back</span>{% else %}<span class="badge text-bg-success">active</span>{% endif %}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <div class="card-body text-muted">No reports yet.</div>
+    <div class="table-responsive dr-scroll">
+      <table class="table align-middle dr-table">
+        <thead>
+          <tr>
+            <th style="width:2.5rem"><input class="form-check-input" type="checkbox" data-check-all=".site-box" aria-label="Select all sites"></th>
+            <th>Site</th>
+            <th class="d-none d-sm-table-cell">URL</th>
+            <th class="d-none d-lg-table-cell">Path</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in sites %}
+          <tr>
+            <td><input class="form-check-input site-box" id="site-{{ loop.index }}" type="checkbox" name="sites" value="{{ s.name }}"{% if s.name in selected %} checked{% endif %}></td>
+            <td><label for="site-{{ loop.index }}">{{ s.name }}</label></td>
+            <td class="d-none d-sm-table-cell text-break">{{ s.url or "-" }}</td>
+            <td class="d-none d-lg-table-cell text-muted small text-break">{{ s.path }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="dr-card-foot">
+      <span class="text-muted small"><span data-count>0</span> selected</span>
+      <button class="btn btn-primary" type="submit" data-scan-btn disabled><i class="bi bi-search" aria-hidden="true"></i> <span>Scan selected</span></button>
+    </div>
+  </form>
   {% endif %}
+
+  {% if scans %}
+  <form method="post" action="/doctor/preview" data-loading>
+    <h2 class="h5 mb-3 dr-rise">Choose fixes</h2>
+    {% for scan in scans %}
+    {% set ns = namespace(manual=0) %}
+    {% for i in scan["items"] %}{% if not i.edits and i.level in ["error", "warn"] %}{% set ns.manual = ns.manual + 1 %}{% endif %}{% endfor %}
+    {% set errors = scan["items"]|selectattr("level", "equalto", "error")|list|length %}
+    {% set warns = scan["items"]|selectattr("level", "equalto", "warn")|list|length %}
+    <div class="dr-card dr-rise" style="--i:{{ loop.index }}" data-site="{{ scan.site.name }}">
+      <div class="dr-card-head">
+        <span class="d-flex align-items-center gap-2 flex-wrap">
+          <input class="form-check-input" type="checkbox" data-check-all=".fix-{{ scan.site.name }}" aria-label="Select all fixes for {{ scan.site.name }}">
+          <strong>{{ scan.site.name }}</strong>
+          <span class="dr-count text-danger"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i>{{ errors }}</span>
+          <span class="dr-count text-warning"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>{{ warns }}</span>
+        </span>
+        <span class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="text-muted small">{{ scan.version }}</span>
+          {% if ns.manual %}
+          <button class="btn btn-sm btn-outline-primary" type="button" data-explain="{{ scan.site.name }}"><i class="bi bi-stars" aria-hidden="true"></i> <span data-label>Explain with AI</span></button>
+          {% endif %}
+        </span>
+      </div>
+      <div>
+        {% for i in scan["items"] %}
+        <div class="dr-find">
+          <div class="dr-check">
+            {% if i.edits %}
+            <input class="form-check-input fix-box fix-{{ scan.site.name }}" type="checkbox" name="fix" value="{{ scan.site.name }}|{{ i.code }}"{% if i.safe and i.level in ["error", "warn"] %} checked{% endif %} aria-label="Apply {{ i.code }} fix">
+            {% endif %}
+          </div>
+          <i class="bi {{ icons[i.level] }} dr-ico is-{{ i.level }}" aria-hidden="true"></i>
+          <div class="dr-body">
+            <span class="badge text-bg-{{ tones[i.level] }} me-1">{{ i.level }}</span>
+            <span class="dr-chip me-1">{{ i.code }}</span>
+            <strong>{{ i.title }}</strong>
+            {% if i.edits %}
+              {% if i.safe %}<span class="dr-chip is-safe ms-1"><i class="bi bi-shield-check" aria-hidden="true"></i> auto-fix · .env only</span>
+              {% else %}<span class="dr-chip is-code ms-1"><i class="bi bi-code-slash" aria-hidden="true"></i> auto-fix · code change</span>{% endif %}
+            {% elif i.level in ["error", "warn"] %}
+              <span class="dr-chip ms-1">manual</span>
+            {% endif %}
+            {% if i.detail %}<div class="small text-muted mt-1">{{ i.detail }}</div>{% endif %}
+            {% if i.fix %}<div class="small mt-1"><strong>Fix:</strong> {{ i.fix }}</div>{% endif %}
+            {% if not i.edits and i.level in ["error", "warn"] %}<div class="dr-aibox" data-ai="{{ i.id }}" hidden></div>{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    <div class="dr-bar">
+      <span class="small text-muted"><strong data-fix-count>0</strong> fix(es) selected. Nothing changes until you confirm on the next screen.</span>
+      <button class="btn btn-primary" type="submit" data-fix-btn disabled><i class="bi bi-eye" aria-hidden="true"></i> <span>Preview changes</span></button>
+    </div>
+  </form>
+  {% endif %}
+
+  {% if preview %}
+  <form method="post" action="/doctor/apply" data-confirm="A backup of every changed file is taken first. You can roll back from the report." data-confirm-title="Apply fixes?" data-confirm-button="Apply fixes" data-confirm-tone="warning">
+    {% for f in fixes %}<input type="hidden" name="fix" value="{{ f }}">{% endfor %}
+    <h2 class="h5 mb-3 dr-rise">Review the exact changes</h2>
+    {% set total = namespace(changes=0) %}
+    {% for p in preview %}
+    {% set total.changes = total.changes + (p.files|selectattr("status", "equalto", "change")|list|length) %}
+    <div class="dr-card dr-rise" style="--i:{{ loop.index }}">
+      <div class="dr-card-head">
+        <strong>{{ p.site }}</strong>
+        <span class="text-muted small">{{ p.version }} · {{ p.files|length }} file(s)</span>
+      </div>
+      {% for f in p.files %}
+      <div class="dr-file">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <code class="text-break">{{ f.file }}</code>
+          {% for c in f.codes %}<span class="dr-chip">{{ c }}</span>{% endfor %}
+          {% if f.status == "change" %}
+          <span class="ms-auto small"><span class="text-success fw-bold">+{{ f.added }}</span> <span class="text-danger fw-bold">−{{ f.removed }}</span></span>
+          {% endif %}
+        </div>
+        {% if f.status == "failed" %}
+        <div class="alert alert-danger mt-2 mb-0 small">This file cannot be changed: {{ f.detail }}</div>
+        {% else %}
+        <div class="dr-diff">
+          {% for row in f.diff %}<div class="dr-line dr-{{ row.kind }}">{{ row.text }}</div>{% endfor %}
+        </div>
+        {% if f.truncated %}<div class="small text-muted mt-1">The diff is shortened. The full change is applied.</div>{% endif %}
+        {% endif %}
+      </div>
+      {% else %}
+      <div class="p-3 text-muted">No file would change for this site.</div>
+      {% endfor %}
+      {% if p.skipped %}
+      <div class="dr-file small text-muted">Skipped: {{ p.skipped|join(", ") }}. No automatic fix is available, or the issue is already gone.</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div class="dr-bar">
+      <a class="btn btn-outline-secondary" href="/doctor"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back</a>
+      {% if total.changes %}
+      <button class="btn btn-danger" type="submit"><i class="bi bi-wrench-adjustable" aria-hidden="true"></i> Apply these changes</button>
+      {% else %}
+      <span class="text-muted small">Nothing to apply.</span>
+      {% endif %}
+    </div>
+  </form>
+  {% endif %}
+
+  <div class="dr-card dr-rise" style="--i:3">
+    <div class="dr-card-head"><strong>Reports</strong></div>
+    {% if reports %}
+    <div class="table-responsive">
+      <table class="table align-middle mb-0 dr-table">
+        <thead>
+          <tr><th>Report</th><th>Created</th><th class="d-none d-md-table-cell">Sites</th><th>Applied</th><th>Failed</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {% for r in reports %}
+          <tr>
+            <td><a href="/doctor/reports/{{ r.id }}">{{ r.id }}</a></td>
+            <td class="text-nowrap">{{ r.created }}</td>
+            <td class="d-none d-md-table-cell text-break">{{ r.sites }}</td>
+            <td>{{ r.applied }}</td>
+            <td>{{ r.failed }}</td>
+            <td>{% if r.rolled_back %}<span class="badge text-bg-secondary">rolled back</span>{% else %}<span class="badge text-bg-success">active</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="p-3 text-muted">No reports yet.</div>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-  document.querySelectorAll("[data-check-all]").forEach(function (box) {
-    box.addEventListener("change", function () {
-      document.querySelectorAll(box.dataset.checkAll).forEach(function (item) {
-        item.checked = box.checked;
+  (function () {
+    var base = location.pathname.replace(/\/doctor(\/.*)?$/, "");
+    var providerNames = {anthropic: "Claude", openai: "OpenAI", rules: "Built-in rules"};
+
+    function visibleBoxes(selector) {
+      return Array.prototype.filter.call(document.querySelectorAll(selector), function (item) {
+        var row = item.closest("tr");
+        return !(row && row.hidden);
+      });
+    }
+
+    function refresh() {
+      var sites = document.querySelectorAll(".site-box:checked").length;
+      var counter = document.querySelector("[data-count]");
+      var scanButton = document.querySelector("[data-scan-btn]");
+      if (counter) counter.textContent = sites;
+      if (scanButton) scanButton.disabled = sites === 0;
+      var fixes = document.querySelectorAll(".fix-box:checked").length;
+      var fixCounter = document.querySelector("[data-fix-count]");
+      var fixButton = document.querySelector("[data-fix-btn]");
+      if (fixCounter) fixCounter.textContent = fixes;
+      if (fixButton) fixButton.disabled = fixes === 0;
+    }
+
+    document.querySelectorAll("[data-check-all]").forEach(function (box) {
+      box.addEventListener("change", function () {
+        visibleBoxes(box.dataset.checkAll).forEach(function (item) {
+          item.checked = box.checked;
+        });
+        refresh();
       });
     });
-  });
+
+    document.addEventListener("change", function (event) {
+      if (event.target.matches(".site-box, .fix-box")) refresh();
+    });
+
+    var filter = document.querySelector("[data-filter]");
+    if (filter) {
+      filter.addEventListener("input", function () {
+        var term = filter.value.trim().toLowerCase();
+        document.querySelectorAll(".dr-table tbody tr").forEach(function (row) {
+          row.hidden = term !== "" && row.textContent.toLowerCase().indexOf(term) === -1;
+        });
+      });
+    }
+
+    document.querySelectorAll("form[data-loading]").forEach(function (form) {
+      form.addEventListener("submit", function () {
+        var button = form.querySelector("button[type=submit]");
+        if (!button) return;
+        setTimeout(function () {
+          button.disabled = true;
+          button.dataset.html = button.innerHTML;
+          button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Working…';
+        }, 0);
+      });
+    });
+
+    window.addEventListener("pageshow", function (event) {
+      if (!event.persisted) return;
+      document.querySelectorAll("button[data-html]").forEach(function (button) {
+        button.innerHTML = button.dataset.html;
+        button.disabled = false;
+      });
+      refresh();
+    });
+
+    function paint(box, item, provider) {
+      box.textContent = "";
+      var head = document.createElement("div");
+      head.className = "fw-semibold";
+      head.textContent = item.summary || "";
+      box.appendChild(head);
+      if (item.steps && item.steps.length) {
+        var list = document.createElement("ol");
+        item.steps.forEach(function (text) {
+          var li = document.createElement("li");
+          li.textContent = text;
+          list.appendChild(li);
+        });
+        box.appendChild(list);
+      }
+      var foot = document.createElement("small");
+      foot.textContent = "Explained by " + (providerNames[provider] || provider) + ". Review before acting; nothing was changed.";
+      box.appendChild(foot);
+      box.hidden = false;
+    }
+
+    document.querySelectorAll("[data-explain]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var card = button.closest("[data-site]");
+        var label = button.querySelector("[data-label]");
+        button.disabled = true;
+        label.textContent = "Thinking…";
+        var data = new FormData();
+        data.append("site", button.dataset.explain);
+        fetch(base + "/doctor/explain", {method: "POST", body: data, credentials: "same-origin"})
+          .then(function (response) {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            return response.json();
+          })
+          .then(function (result) {
+            card.querySelectorAll("[data-ai]").forEach(function (box) {
+              var item = result.items[box.dataset.ai];
+              if (item) paint(box, item, result.provider);
+            });
+            label.textContent = "Explained · " + (providerNames[result.provider] || result.provider);
+            if (result.note) button.title = result.note;
+          })
+          .catch(function (error) {
+            label.textContent = "Failed, try again";
+            button.title = String(error);
+            button.disabled = false;
+          });
+      });
+    });
+
+    refresh();
+  })();
 </script>
 {% endblock %}
