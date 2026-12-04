@@ -1,6 +1,7 @@
 #!/bin/bash
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 source venv/bin/activate
+export PLAYWRIGHT_BROWSERS_PATH=/home/upgradep/.cache/ms-playwright
 pkill -f "[u]vicorn app.main:app"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   pgrep -f "[u]vicorn app.main:app" > /dev/null || break
