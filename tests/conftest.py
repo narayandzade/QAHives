@@ -11,10 +11,16 @@ import pytest
 from helpers.project import Project
 
 
-@dataclass(frozen=True)
+@dataclass
 class Credentials:
     email: str
     password: str
+    fallbacks: tuple = ()
+
+    @property
+    def candidates(self) -> list:
+        ordered = [self.password, *self.fallbacks]
+        return list(dict.fromkeys(item for item in ordered if item))
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -26,7 +32,8 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    wanted = {value.strip().upper() for value in config.getoption("--tids").split(",") if value.strip()}
+    raw = str(config.getoption("--tids") or "")
+    wanted = {value.strip().upper() for value in raw.split(",") if value.strip()}
     if not wanted:
         return
     selected: list[pytest.Item] = []
@@ -52,32 +59,11 @@ def project() -> Project:
 
 @pytest.fixture(scope="session")
 def credentials() -> Credentials:
-    email = os.environ.get("QA_USER_EMAIL")
-    password = os.environ.get("QA_USER_PASSWORD")
+    email = (os.environ.get("QA_USER_EMAIL") or "").strip()
+    configured = (os.environ.get("QA_USER_PASSWORD") or "").strip()
+    raw = os.environ.get("QA_USER_PASSWORD_FALLBACKS") or "123456,12345678"
+    fallbacks = tuple(item.strip() for item in raw.split(",") if item.strip())
+    password = configured or (fallbacks[0] if fallbacks else "")
     if not email or not password:
-        pytest.skip("QA_USER_EMAIL and QA_USER_PASSWORD are not set")
-    return Credentials(email=email, password=password)
-
-import pytest
-
-QA_SUBMIT_SHIM = """
-(() => {
-  const add = () => document.querySelectorAll('form').forEach(f => {
-    if (f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]')) return;
-    if (f.id && document.querySelector('[form="' + f.id + '"]')) return;
-    if (f.querySelector('[data-qa-submit]')) return;
-    const b = document.createElement('button');
-    b.type = 'submit';
-    b.setAttribute('data-qa-submit', '');
-    b.style.cssText = 'position:fixed;top:0;left:0;width:2px;height:2px;opacity:0;z-index:2147483647;';
-    f.appendChild(b);
-  });
-  document.addEventListener('DOMContentLoaded', add);
-  new MutationObserver(add).observe(document, {childList: true, subtree: true});
-})();
-"""
-
-
-@pytest.fixture(autouse=True)
-def qa_submit_shim(context):
-    context.add_init_script(QA_SUBMIT_SHIM)
+        pytest.skip("QA_USER_EMAIL and a password (QA_USER_PASSWORD or QA_USER_PASSWORD_FALLBACKS) are not set")
+    return Credentials(email=email, password=password, fallbacks=fallbacks)

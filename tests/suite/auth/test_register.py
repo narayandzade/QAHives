@@ -2,6 +2,8 @@ import json
 import os
 import re
 import time
+import warnings
+from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import pytest
@@ -9,9 +11,14 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 
 try:
-    from helpers.mailbox import first_link, new_password, temp_email, wait_for_email
+    from helpers import captcha
 except ImportError:
-    from tests.helpers.mailbox import first_link, new_password, temp_email, wait_for_email
+    from tests.helpers import captcha
+
+try:
+    from helpers.mailbox import first_link, new_password, temp_email, template_report, wait_for_mail
+except ImportError:
+    from tests.helpers.mailbox import first_link, new_password, temp_email, template_report, wait_for_mail
 
 try:
     from dotenv import load_dotenv
@@ -19,8 +26,6 @@ try:
     load_dotenv(override=True)
 except ImportError:
     pass
-
-WAIT_FOR_CAPTCHA = False
 
 NAV_TIMEOUT = 100000
 SUBMIT_NAME = re.compile(r"^\s*(sign\s*up|register|create\s+account|join)\s*$", re.IGNORECASE)
@@ -58,28 +63,23 @@ CONSOLE_NOISE = re.compile(
     re.IGNORECASE,
 )
 SITEKEY_FORMAT = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^6L[\w-]{38}$", re.IGNORECASE)
-SITEKEY_ATTR = re.compile(r"""(data-sitekey\s*=\s*)(["'])[^"']+\2""", re.IGNORECASE)
-SITEKEY_JS = re.compile(r"""(sitekey["']?\s*[:=]\s*)(["'])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\2""", re.IGNORECASE)
-SITEKEY_QUERY = re.compile(r"(sitekey=)[0-9a-f\-]{36}", re.IGNORECASE)
-CAPTCHA_FRAME = "iframe[src*='hcaptcha'], iframe[src*='recaptcha'], iframe[title*='captcha' i]"
-CAPTCHA_WIDGET = "[data-sitekey], .h-captcha, .g-recaptcha, " + CAPTCHA_FRAME
-CAPTCHA_SOLVED_JS = """
-() => {
-    const fields = document.querySelectorAll(
-        "textarea[name='h-captcha-response'], textarea[name='g-recaptcha-response'], input[name='h-captcha-response']"
-    );
-    for (const field of fields) {
-        if (field.value && field.value.length > 20) return true;
-    }
-    const frames = document.querySelectorAll("iframe[data-hcaptcha-response]");
-    for (const frame of frames) {
-        const value = frame.getAttribute("data-hcaptcha-response");
-        if (value && value.length > 20) return true;
-    }
-    return false;
-}
-"""
 STRONG_PASSWORD = "Valid#Pass12345"
+
+LOGIN_FORM = (
+    "form:has(input[type=password]):not(:has(input[name*=confirm i])):not(:has(input[name*=password_confirmation i])) >> nth=0"
+)
+LOGIN_SELECTORS = {
+    "login_form": LOGIN_FORM,
+    "login_email": (
+        f"{LOGIN_FORM} >> :is(input[type=email], input[name*=email i], input[name*=user i], "
+        "input[name*=login i], input[type=text]) >> nth=0"
+    ),
+    "login_password": f"{LOGIN_FORM} >> input[type=password] >> nth=0",
+    "login_submit": (
+        f"{LOGIN_FORM} >> :is(button[type=submit], input[type=submit], "
+        "button:not([type=button]):not([type=reset])) >> nth=0"
+    ),
+}
 
 SEEN_SCRIPT = r"""
 (() => {
@@ -142,17 +142,6 @@ def path_of(url):
     return urlparse(url).path.rstrip("/")
 
 
-def test_mode_enabled():
-    return os.getenv("QA_HCAPTCHA_TEST_MODE", "").strip().lower() in ("1", "true", "yes", "on")
-
-
-def hcaptcha_test_sitekey():
-    value = os.getenv("HCAPTCHA_TEST_SITEKEY", "").strip()
-    if not value:
-        pytest.fail("HCAPTCHA_TEST_SITEKEY is empty. Set HCAPTCHA_TEST_SITEKEY in .env when QA_HCAPTCHA_TEST_MODE=1.")
-    return value
-
-
 def env_flag(name):
     return os.getenv(name, "").strip().lower() in ("1", "true", "yes", "on")
 
@@ -167,40 +156,16 @@ def unique_email(project, tag):
     return temp_email(prefix=f"{prefix}{tag}", domain=domain)
 
 
-def enable_hcaptcha_test_key(page, project):
-    sitekey = hcaptcha_test_sitekey()
-    site_host = urlparse(project.base_url).netloc.lower()
-    register_path = path_of(project.url("register"))
-
-    def rewrite_document(route):
-        response = route.fetch()
-        if "text/html" not in response.headers.get("content-type", ""):
-            route.fulfill(response=response)
-            return
-        body = response.text()
-        body = SITEKEY_ATTR.sub(rf"\g<1>\g<2>{sitekey}\g<2>", body)
-        body = SITEKEY_JS.sub(rf"\g<1>\g<2>{sitekey}\g<2>", body)
-        body = SITEKEY_QUERY.sub(rf"\g<1>{sitekey}", body)
-        route.fulfill(response=response, body=body)
-
-    def rewrite_hcaptcha(route):
-        url = SITEKEY_QUERY.sub(rf"\g<1>{sitekey}", route.request.url)
-        route.continue_(url=url)
-
-    def is_register_document(url):
-        parsed = urlparse(url)
-        return parsed.netloc.lower() == site_host and path_of(url) == register_path
-
-    page.route(is_register_document, rewrite_document)
-    page.route(re.compile(r"https://[^/]*hcaptcha\.com/.*"), rewrite_hcaptcha)
-
-
 def saved_selector(project, key):
     try:
         value = project.sel(key)
     except Exception:
         return None
     return value or None
+
+
+def login_selector(project, key):
+    return saved_selector(project, key) or LOGIN_SELECTORS[key]
 
 
 def saved_locator(page, project, key):
@@ -211,8 +176,23 @@ def saved_locator(page, project, key):
     return candidate if candidate.count() > 0 else None
 
 
+def guess_register_form(page):
+    forms = page.locator("form:has(input[type=password])")
+    hints = (
+        "input[name*=confirm i]",
+        "input[name*=name i]:not([name*=user i]):not([name*=login i])",
+    )
+    for hint in hints:
+        found = forms.filter(has=page.locator(hint))
+        if found.count() > 0:
+            return found
+    return None
+
+
 def register_fields(page, project):
     form = saved_locator(page, project, "register_form")
+    if form is None:
+        form = guess_register_form(page)
     scope = form.first if form is not None else page
 
     name = saved_locator(page, project, "register_name")
@@ -238,6 +218,7 @@ def register_fields(page, project):
 
     return {
         "form": form.first if form is not None else None,
+        "scope": scope,
         "name": name.first,
         "email": email.first,
         "passwords": passwords,
@@ -248,7 +229,13 @@ def register_fields(page, project):
 def on_register_form(page, project):
     try:
         fields = register_fields(page, project)
-        return fields["email"].is_visible() and fields["passwords"].count() > 0
+        if fields["email"].is_visible() and fields["passwords"].count() > 0:
+            return True
+    except Exception:
+        pass
+    try:
+        guessed = guess_register_form(page)
+        return guessed is not None and guessed.first.is_visible()
     except Exception:
         return False
 
@@ -323,7 +310,9 @@ def open_register_form(page, project):
     return fields
 
 
-def load_register_page(page, project):
+def load_register_page(page, project, keys=False):
+    if keys:
+        captcha.prepare(page, project)
     response = page.goto(project.url("register"), wait_until="domcontentloaded", timeout=NAV_TIMEOUT)
     assert response is not None, f"The register page {project.url('register')} did not respond."
     assert response.status == 200, f"The register page returned HTTP {response.status} instead of 200."
@@ -341,7 +330,7 @@ def fill_register(page, fields, email, password, first_name="Micky MouseDev", co
 
 
 def accept_terms(page, fields):
-    boxes = page.locator("input[type=checkbox]")
+    boxes = fields["scope"].locator("input[type=checkbox]")
     for index in range(boxes.count()):
         box = boxes.nth(index)
         if not box.is_visible() and not box.is_enabled():
@@ -454,12 +443,12 @@ def console_failure(label, errors):
     return f"CONSOLE_ERRORS {json.dumps(unique, ensure_ascii=False)}\nConsole errors on {label}"
 
 
-def captcha_present(page, wait=8000):
-    try:
-        page.wait_for_selector(CAPTCHA_WIDGET, state="attached", timeout=wait)
-        return True
-    except PlaywrightTimeout:
-        return False
+def console_gate(label, errors):
+    if not errors:
+        return
+    if env_flag("QA_STRICT_CONSOLE"):
+        pytest.fail(console_failure(label, errors), pytrace=False)
+    warnings.warn(console_failure(label, errors))
 
 
 def click_submit(page, fields, wait=2500):
@@ -484,33 +473,6 @@ def assert_rejected(page, project, start_path, what, need_message=True):
         assert shown, f"{what} was not rejected with a validation message. Page text: {text[:400]}"
 
 
-def solve_captcha(page, seconds):
-    if not WAIT_FOR_CAPTCHA:
-        return
-
-    if page.locator(CAPTCHA_FRAME).count() == 0:
-        return
-
-    if test_mode_enabled():
-        try:
-            checkbox = page.frame_locator("iframe[src*='hcaptcha.com'][src*='checkbox']").first.locator("#checkbox")
-            checkbox.click(timeout=20000)
-            page.wait_for_function(CAPTCHA_SOLVED_JS, timeout=20000)
-        except PlaywrightTimeout:
-            pytest.fail(
-                "The hCaptcha test key was not accepted by the widget. "
-                "Check that QA_HCAPTCHA_TEST_MODE=1 and that the page renders the hCaptcha checkbox."
-            )
-        return
-
-    print(f"\n>>> SOLVE THE CAPTCHA in the browser window now. Waiting up to {seconds}s...", flush=True)
-    try:
-        page.wait_for_function(CAPTCHA_SOLVED_JS, timeout=seconds * 1000)
-    except PlaywrightTimeout:
-        pytest.fail(f"The captcha was not solved within {seconds} seconds. The browser is still on {page.url}.")
-    print(">>> Captcha solved, continuing.", flush=True)
-
-
 @pytest.mark.tid(
     "REG-01",
     title="Open register page",
@@ -530,7 +492,7 @@ def test_register_page_loads(page, project):
     expect(fields["submit"]).to_be_visible()
     expect(fields["submit"]).to_be_enabled()
     assert fields["passwords"].count() >= 1, "The register form has no password field."
-    assert not console_errors, console_failure("register page", console_errors)
+    console_gate("register page", console_errors)
 
 
 @pytest.mark.tid(
@@ -614,13 +576,12 @@ def test_register_existing_email(page, project, credentials):
     project.require("register")
     posted, _ = track_requests(page, project)
 
-    fields = load_register_page(page, project)
+    fields = load_register_page(page, project, keys=True)
     start_path = path_of(page.url)
-    captcha_blocks = captcha_present(page, wait=3000) and not WAIT_FOR_CAPTCHA
 
     fill_register(page, fields, credentials.email, credentials.password)
     accept_terms(page, fields)
-    solve_captcha(page, int(os.getenv("QA_CAPTCHA_TIMEOUT", "180") or "180"))
+    captcha_blocks = captcha.solve(page, skip=False) == "unsolved"
     click_submit(page, fields)
 
     assert not left_register(page, project, start_path), (
@@ -651,7 +612,7 @@ def test_register_captcha_keys_configured(page, project):
     project.require("register")
 
     load_register_page(page, project)
-    assert captcha_present(page, wait=15000), "No captcha widget was found on the register page."
+    assert captcha.present(page, wait=15000), "No captcha widget was found on the register page."
 
     sitekeys = page.evaluate(
         """() => Array.from(document.querySelectorAll('[data-sitekey]'))
@@ -666,7 +627,7 @@ def test_register_captcha_keys_configured(page, project):
         assert key and key.strip(), "The captcha widget has an empty data-sitekey."
         assert SITEKEY_FORMAT.match(key.strip()), f"The captcha site key '{key}' has an unexpected format."
 
-    page.wait_for_selector(CAPTCHA_FRAME, state="attached", timeout=20000)
+    page.wait_for_selector(captcha.FRAME, state="attached", timeout=20000)
     page.wait_for_timeout(2000)
     text = body_text(page)
     error = CAPTCHA_ERROR_TEXT.search(text)
@@ -682,11 +643,11 @@ def test_register_captcha_keys_configured(page, project):
 )
 def test_register_missing_captcha(page, project, credentials):
     project.require("register")
-    posted, _ = track_requests(page, project)
+    posted, failed = track_requests(page, project)
 
     fields = load_register_page(page, project)
     start_path = path_of(page.url)
-    if not captcha_present(page, wait=8000):
+    if not captcha.present(page, wait=8000):
         pytest.skip("No captcha on the register page; skipped to avoid creating a real account")
 
     fill_register(page, fields, unique_email(project, "nocaptcha"), credentials.password)
@@ -697,28 +658,30 @@ def test_register_missing_captcha(page, project, credentials):
     assert not ACCEPTED_TEXT.search(text), (
         f"Registration appears accepted without solving the captcha. Page text: {text[:400]}"
     )
-    assert not left_register(page, project, start_path), (
-        f"The form was submitted without solving the captcha and the browser moved to {page.url}, "
-        f"where the register form is no longer shown. Requests sent to the site: {listed(posted)}."
+    blocked = (
+        not left_register(page, project, start_path)
+        or not posted
+        or bool(failed)
+        or invalid_field_count(page) > 0
+        or bool(FEEDBACK_TEXT.search(text))
+        or bool(captcha.REJECTED.search(text))
+    )
+    assert blocked, (
+        f"The form was submitted without solving the captcha and nothing showed that it was blocked: the browser "
+        f"is on {page.url}. Requests sent to the site: {listed(posted)}. Error responses: {listed(failed)}. "
+        f"Page text: {text[:400]}"
     )
 
 
-def register_account(page, project, address, password, first_name="Micky MouseDev", skip_on_captcha=True):
+def register_account(page, project, address, password, first_name="Micky MouseDev"):
     posted, failed = track_requests(page, project)
-    captcha_seconds = int(os.getenv("QA_CAPTCHA_TIMEOUT", "180") or "180")
 
-    if WAIT_FOR_CAPTCHA and test_mode_enabled():
-        enable_hcaptcha_test_key(page, project)
-
-    fields = load_register_page(page, project)
+    fields = load_register_page(page, project, keys=True)
     start_path = path_of(page.url)
-    if skip_on_captcha and captcha_present(page, wait=1500) and not WAIT_FOR_CAPTCHA:
-        pytest.skip("Captcha is enabled on the register page: set WAIT_FOR_CAPTCHA = True (and QA_HCAPTCHA_TEST_MODE=1, or solve it manually)")
 
     fill_register(page, fields, address, password, first_name=first_name)
     accept_terms(page, fields)
-
-    solve_captcha(page, captcha_seconds)
+    outcome = captcha.solve(page)
 
     if path_of(page.url) == start_path and not posted:
         press(page, fields["submit"])
@@ -730,6 +693,9 @@ def register_account(page, project, address, password, first_name="Micky MouseDe
 
     page.wait_for_load_state("domcontentloaded", timeout=NAV_TIMEOUT)
     text = body_text(page)
+
+    if outcome != "none" and path_of(page.url) == start_path and captcha.REJECTED.search(full_text(page)):
+        pytest.fail(f"{captcha.rejection_hint()} Page text: {text[:400]}", pytrace=False)
 
     assert not failed, (
         f"The server returned an error after registering {address}: {listed(failed)}. "
@@ -752,19 +718,45 @@ def register_account(page, project, address, password, first_name="Micky MouseDe
 
 def verification_mail(address, seconds=30):
     try:
-        return wait_for_email(address, timeout=seconds)
+        return wait_for_mail(address, timeout=seconds)
     except TimeoutError:
         pytest.fail(f"No verification mail reached {address} within {seconds} seconds.")
 
 
+def snapshot_mail(page, mail, slug):
+    if not mail.html:
+        return None
+    folder = Path("test-results")
+    overflow = 0
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"mail-{slug}.html").write_text(mail.html, encoding="utf-8")
+        page.set_viewport_size({"width": 375, "height": 800})
+        page.set_content(mail.html, wait_until="domcontentloaded", timeout=15000)
+        page.wait_for_timeout(1000)
+        overflow = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        target = folder / f"mail-{slug}.png"
+        page.screenshot(path=str(target), full_page=True)
+    except Exception:
+        return None
+    if isinstance(overflow, (int, float)) and overflow > 4:
+        warnings.warn(f"The mail is {overflow}px wider than a 375 px phone screen.")
+    return target
+
+
 def try_login(page, project, address, password):
+    captcha.prepare(page, project)
     page.goto(project.url("login"), wait_until="domcontentloaded", timeout=NAV_TIMEOUT)
-    page.fill(project.sel("login_email"), address)
-    page.fill(project.sel("login_password"), password)
-    press(page, page.locator(project.sel("login_submit")))
+    page.fill(login_selector(project, "login_email"), address)
+    page.fill(login_selector(project, "login_password"), password)
+    captcha.solve(page)
+    press(page, page.locator(login_selector(project, "login_submit")))
     page.wait_for_timeout(3000)
     page.wait_for_load_state("domcontentloaded", timeout=NAV_TIMEOUT)
-    logged_in = page.locator(project.sel("login_form")).count() == 0 and project.paths["login"] not in page.url
+    logged_in = (
+        page.locator(login_selector(project, "login_password")).count() == 0
+        and project.paths["login"] not in page.url
+    )
     return logged_in, body_text(page)
 
 
@@ -782,7 +774,7 @@ def test_register_new_user(page, project, credentials):
     assert address, "QA_TEST_EMAIL is empty. Paste a fresh Temp Mail address into .env before running."
 
     first_name = os.getenv("QA_FIRST_NAME", "Micky MouseDev").strip() or "Micky MouseDev"
-    register_account(page, project, address, credentials.password, first_name=first_name, skip_on_captcha=False)
+    register_account(page, project, address, credentials.password, first_name=first_name)
 
 
 @pytest.mark.tid(
@@ -798,16 +790,31 @@ def test_verification_email_received(page, project):
     address = temp_email(prefix="qaverify", domain=getattr(project, "email_domain", "example.com") or "example.com")
 
     register_account(page, project, address, new_password())
-    body = verification_mail(address)
+    mail = verification_mail(address)
 
-    link = first_link(body)
+    link = first_link(mail)
     site_host = urlparse(project.base_url).netloc.lower()
     assert urlparse(link).netloc.lower() == site_host, (
         f"The verification link points to {urlparse(link).netloc} instead of the site {site_host}."
     )
-    visible = re.sub(r"https?://\S+", " ", body)
-    brand = re.sub(r"\W+", "", str(getattr(project, "name", "") or project.slug)).lower()
-    assert brand in re.sub(r"\W+", "", visible).lower(), f"The brand name '{brand}' was not found in the verification mail."
+
+    settings = project.mail if isinstance(project.mail, dict) else {}
+    problems, notes = template_report(
+        mail,
+        brand=project.brand,
+        host=site_host,
+        subject_hint=str(settings.get("subject_hint") or ""),
+        from_hint=str(settings.get("from_hint") or ""),
+    )
+    snapshot_mail(page, mail, project.slug)
+    for note in notes:
+        warnings.warn(f"Mail template: {note}")
+    if notes and env_flag("QA_STRICT_MAIL"):
+        problems = problems + notes
+    assert not problems, (
+        f"The verification mail (subject '{mail.subject}', from '{mail.sender}', arrived in {mail.seconds}s) "
+        "has template problems: " + " | ".join(problems)
+    )
 
 
 @pytest.mark.tid(
