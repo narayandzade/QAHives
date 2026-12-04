@@ -2,7 +2,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 
 from app.services import activity, doctor
 from app.web.templating import templates
@@ -32,7 +32,6 @@ def render(request: Request, context: dict):
         "active": "doctor",
         "reports": doctor.list_reports(),
         "sites": doctor.load_sites(),
-        "ai": doctor.ai_provider(),
         "scans": None,
         "selected": [],
         "preview": None,
@@ -60,22 +59,6 @@ def doctor_scan(request: Request, sites: list[str] = Form([])):
         warnings=sum(doctor.counts(scan)["warn"] for scan in scans),
     )
     return render(request, {"scans": scans, "selected": sites})
-
-
-@router.post("/explain")
-def doctor_explain(site: str = Form(...)):
-    result = doctor.explain(site, doctor.load_sites())
-    if result is None:
-        raise HTTPException(status_code=404)
-    return JSONResponse(result)
-
-
-@router.post("/analyze")
-def doctor_analyze(site: str = Form(...)):
-    result = doctor.analyze(site, doctor.load_sites())
-    if result is None:
-        raise HTTPException(status_code=404)
-    return JSONResponse(result)
 
 
 @router.post("/preview")

@@ -2,20 +2,12 @@
 {% block title %}Doctor · QAHives{% endblock %}
 {% block content %}
 {% set tones = {"error": "danger", "warn": "warning", "info": "secondary", "ok": "success"} %}
-{% set icons = {"error": "bi-x-octagon-fill", "warn": "bi-exclamation-triangle-fill", "info": "bi-info-circle-fill", "ok": "bi-check-circle-fill"} %}
-{% set ai_labels = {"anthropic": "Claude AI", "openai": "OpenAI", "rules": "Built-in rules"} %}
-{% set area_labels = {"MAIL": "Email", "REG": "Registration", "PAY": "Payment", "AI": "Other"} %}
+{% set area_labels = {"ENV": "Environment", "APP": "Application", "MAIL": "Email", "REG": "Registration", "PAY": "Payment", "LOG": "Log"} %}
 {% set step = 3 if preview else (2 if scans else 1) %}
-<link rel="stylesheet" href="{{ url_for('static', path='css/doctor.css') }}">
 
 <div class="dr">
   <div class="dr-head dr-rise">
     <h1 class="h4"><i class="bi bi-heart-pulse" aria-hidden="true"></i> Doctor</h1>
-    <span class="dr-ai" data-mode="{{ ai }}" title="Used only to explain findings that have no automatic fix">
-      <span class="dr-dot" aria-hidden="true"></span>
-      <i class="bi bi-stars" aria-hidden="true"></i>
-      {{ ai_labels[ai] }}
-    </span>
   </div>
 
   <ol class="dr-steps dr-rise" data-i="1">
@@ -69,12 +61,9 @@
   <form method="post" action="/doctor/preview" data-loading>
     <h2 class="h5 mb-3 dr-rise">Choose fixes</h2>
     {% for scan in scans %}
-    {% set ns = namespace(manual=0) %}
-    {% for i in scan["items"] %}{% if not i.edits and i.level in ["error", "warn"] %}{% set ns.manual = ns.manual + 1 %}{% endif %}{% endfor %}
     {% set errors = scan["items"]|selectattr("level", "equalto", "error")|list|length %}
     {% set warns = scan["items"]|selectattr("level", "equalto", "warn")|list|length %}
-    {% set pointers = scan["items"]|selectattr("area", "in", ["MAIL", "REG", "PAY"])|selectattr("level", "in", ["error", "warn"])|list %}
-    <div class="dr-card dr-rise" data-i="{{ loop.index }}" data-site="{{ scan.site.name }}">
+    <div class="dr-card dr-rise" data-i="{{ loop.index }}">
       <div class="dr-card-head">
         <span class="d-flex align-items-center gap-2 flex-wrap">
           <input class="form-check-input" type="checkbox" data-check-all=".fix-{{ scan.site.name }}" aria-label="Select all fixes for {{ scan.site.name }}">
@@ -82,68 +71,48 @@
           <span class="dr-count text-danger"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i>{{ errors }}</span>
           <span class="dr-count text-warning"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>{{ warns }}</span>
         </span>
-        <span class="d-flex align-items-center gap-2 flex-wrap">
-          <span class="text-muted small">{{ scan.version }}</span>
-          {% if ns.manual %}
-          <button class="btn btn-sm btn-outline-primary" type="button" data-explain="{{ scan.site.name }}"><i class="bi bi-stars" aria-hidden="true"></i> <span data-label>Explain with AI</span></button>
-          {% endif %}
-        </span>
+        <span class="text-muted small">{{ scan.version }}</span>
       </div>
-      <div>
-        {% for i in scan["items"] %}
-        <div class="dr-find">
-          <div class="dr-check">
-            {% if i.edits %}
-            <input class="form-check-input fix-box fix-{{ scan.site.name }}" type="checkbox" name="fix" value="{{ scan.site.name }}|{{ i.code }}"{% if i.safe and i.level in ["error", "warn"] %} checked{% endif %} aria-label="Apply {{ i.code }} fix">
-            {% endif %}
-          </div>
-          <i class="bi {{ icons[i.level] }} dr-ico is-{{ i.level }}" aria-hidden="true"></i>
-          <div class="dr-body">
-            <span class="badge text-bg-{{ tones[i.level] }} me-1">{{ i.level }}</span>
-            <span class="dr-chip me-1">{{ i.code }}</span>
-            <strong>{{ i.title }}</strong>
-            {% if i.edits %}
-              {% if i.safe %}<span class="dr-chip is-safe ms-1"><i class="bi bi-shield-check" aria-hidden="true"></i> auto-fix · .env only</span>
-              {% else %}<span class="dr-chip is-code ms-1"><i class="bi bi-code-slash" aria-hidden="true"></i> auto-fix · code change</span>{% endif %}
-            {% elif i.level in ["error", "warn"] %}
-              <span class="dr-chip ms-1">manual</span>
-            {% endif %}
-            {% if i.detail %}<div class="small text-muted mt-1">{{ i.detail }}</div>{% endif %}
-            {% if i.fix %}<div class="small mt-1"><strong>Fix:</strong> {{ i.fix }}</div>{% endif %}
-            {% if not i.edits and i.level in ["error", "warn"] %}<div class="dr-aibox" data-ai="{{ i.id }}" hidden></div>{% endif %}
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-      <div class="dr-pointers" data-pointers>
-        <div class="dr-pointers-head">
-          <span class="dr-pointers-title">
-            <strong><i class="bi bi-list-check" aria-hidden="true"></i> Issue pointers</strong>
-            <span class="dr-pointers-note"><b data-pointer-count>{{ pointers|length }}</b> found · registration email, payment gateway<span data-pointer-note></span></span>
-          </span>
-          <button class="btn btn-sm btn-outline-primary" type="button" data-analyze="{{ scan.site.name }}"><i class="bi bi-stars" aria-hidden="true"></i> <span data-label>{{ 'Find more with AI' if ai != 'rules' else 'Run smart check' }}</span></button>
-        </div>
-        <div class="table-responsive">
-          <table class="table align-middle mb-0 dr-table dr-pointer-table">
-            <thead>
-              <tr><th>Level</th><th>Area</th><th>Issue</th><th class="d-none d-md-table-cell">File</th><th class="d-none d-lg-table-cell">Fix</th><th class="d-none d-sm-table-cell">Source</th></tr>
-            </thead>
-            <tbody data-pointer-body>
-              {% for i in pointers %}
-              <tr>
-                <td><span class="badge text-bg-{{ tones[i.level] }}">{{ i.level }}</span></td>
-                <td><span class="dr-chip">{{ area_labels[i.area] }}</span></td>
-                <td class="text-break"><strong>{{ i.title }}</strong>{% if i.detail %}<div class="small text-muted mt-1">{{ i.detail }}</div>{% endif %}</td>
-                <td class="d-none d-md-table-cell small text-muted text-break">{{ i.file or "-" }}</td>
-                <td class="d-none d-lg-table-cell small text-break">{{ i.fix or "-" }}</td>
-                <td class="d-none d-sm-table-cell"><span class="dr-chip">Rules</span></td>
-              </tr>
-              {% else %}
-              <tr class="dr-pointer-empty"><td colspan="6">No registration email or payment issues found. Run the check for a deeper review.</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0 dr-table dr-pointer-table">
+          <thead>
+            <tr>
+              <th class="dr-col-check"></th>
+              <th>Level</th>
+              <th>Area</th>
+              <th>Issue</th>
+              <th class="d-none d-md-table-cell">File</th>
+              <th class="d-none d-lg-table-cell">Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for i in scan["items"] %}
+            <tr>
+              <td>
+                {% if i.edits %}
+                <input class="form-check-input fix-box fix-{{ scan.site.name }}" type="checkbox" name="fix" value="{{ scan.site.name }}|{{ i.code }}"{% if i.safe and i.level in ["error", "warn"] %} checked{% endif %} aria-label="Apply {{ i.code }} fix">
+                {% endif %}
+              </td>
+              <td><span class="badge text-bg-{{ tones[i.level] }}">{{ i.level }}</span></td>
+              <td><span class="dr-chip">{{ area_labels.get(i.area, i.area) }}</span></td>
+              <td class="text-break">
+                <strong>{{ i.title }}</strong>
+                {% if i.edits %}
+                  {% if i.safe %}<span class="dr-chip is-safe ms-1"><i class="bi bi-shield-check" aria-hidden="true"></i> auto-fix · .env only</span>
+                  {% else %}<span class="dr-chip is-code ms-1"><i class="bi bi-code-slash" aria-hidden="true"></i> auto-fix · code change</span>{% endif %}
+                {% else %}
+                  <span class="dr-chip ms-1">manual</span>
+                {% endif %}
+                {% if i.detail %}<div class="small text-muted mt-1">{{ i.detail }}</div>{% endif %}
+              </td>
+              <td class="d-none d-md-table-cell small text-muted text-break">{{ i.file or "-" }}</td>
+              <td class="d-none d-lg-table-cell small text-break">{{ i.fix or "-" }}</td>
+            </tr>
+            {% else %}
+            <tr class="dr-pointer-empty"><td colspan="6">No issues found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </div>
     {% endfor %}
@@ -235,11 +204,6 @@
 {% block scripts %}
 <script>
   (function () {
-    var base = location.pathname.replace(/\/doctor(\/.*)?$/, "");
-    var providerNames = {anthropic: "Claude", openai: "OpenAI", rules: "Built-in rules"};
-    var areaNames = {MAIL: "Email", REG: "Registration", PAY: "Payment", AI: "Other"};
-    var levelTones = {error: "danger", warn: "warning"};
-
     function visibleBoxes(selector) {
       return Array.prototype.filter.call(document.querySelectorAll(selector), function (item) {
         var row = item.closest("tr");
@@ -277,7 +241,7 @@
     if (filter) {
       filter.addEventListener("input", function () {
         var term = filter.value.trim().toLowerCase();
-        document.querySelectorAll(".dr-table tbody tr").forEach(function (row) {
+        filter.closest("form").querySelectorAll("tbody tr").forEach(function (row) {
           row.hidden = term !== "" && row.textContent.toLowerCase().indexOf(term) === -1;
         });
       });
@@ -302,147 +266,6 @@
         button.disabled = false;
       });
       refresh();
-    });
-
-    function paint(box, item, provider) {
-      box.textContent = "";
-      var head = document.createElement("div");
-      head.className = "fw-semibold";
-      head.textContent = item.summary || "";
-      box.appendChild(head);
-      if (item.steps && item.steps.length) {
-        var list = document.createElement("ol");
-        item.steps.forEach(function (text) {
-          var li = document.createElement("li");
-          li.textContent = text;
-          list.appendChild(li);
-        });
-        box.appendChild(list);
-      }
-      var foot = document.createElement("small");
-      foot.textContent = "Explained by " + (providerNames[provider] || provider) + ". Review before acting; nothing was changed.";
-      box.appendChild(foot);
-      box.hidden = false;
-    }
-
-    document.querySelectorAll("[data-explain]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        var card = button.closest("[data-site]");
-        var label = button.querySelector("[data-label]");
-        button.disabled = true;
-        label.textContent = "Thinking…";
-        var data = new FormData();
-        data.append("site", button.dataset.explain);
-        fetch(base + "/doctor/explain", {method: "POST", body: data, credentials: "same-origin"})
-          .then(function (response) {
-            if (!response.ok) throw new Error("HTTP " + response.status);
-            return response.json();
-          })
-          .then(function (result) {
-            card.querySelectorAll("[data-ai]").forEach(function (box) {
-              var item = result.items[box.dataset.ai];
-              if (item) paint(box, item, result.provider);
-            });
-            label.textContent = "Explained · " + (providerNames[result.provider] || result.provider);
-            if (result.note) button.title = result.note;
-          })
-          .catch(function (error) {
-            label.textContent = "Failed, try again";
-            button.title = String(error);
-            button.disabled = false;
-          });
-      });
-    });
-
-    function cell(className) {
-      var td = document.createElement("td");
-      if (className) td.className = className;
-      return td;
-    }
-
-    function chip(text, extra) {
-      var span = document.createElement("span");
-      span.className = "dr-chip" + (extra ? " " + extra : "");
-      span.textContent = text;
-      return span;
-    }
-
-    function pointerRow(item, provider) {
-      var tr = document.createElement("tr");
-      var level = cell();
-      var badge = document.createElement("span");
-      badge.className = "badge text-bg-" + (levelTones[item.level] || "secondary");
-      badge.textContent = item.level;
-      level.appendChild(badge);
-      tr.appendChild(level);
-      var area = cell();
-      area.appendChild(chip(areaNames[item.area] || "Other"));
-      tr.appendChild(area);
-      var issue = cell("text-break");
-      var title = document.createElement("strong");
-      title.textContent = item.title || "";
-      issue.appendChild(title);
-      if (item.detail) {
-        var detail = document.createElement("div");
-        detail.className = "small text-muted mt-1";
-        detail.textContent = item.detail;
-        issue.appendChild(detail);
-      }
-      tr.appendChild(issue);
-      var file = cell("d-none d-md-table-cell small text-muted text-break");
-      file.textContent = item.file || "-";
-      tr.appendChild(file);
-      var fix = cell("d-none d-lg-table-cell small text-break");
-      fix.textContent = item.fix || "-";
-      tr.appendChild(fix);
-      var source = cell("d-none d-sm-table-cell");
-      source.appendChild(item.source === "ai" ? chip(providerNames[provider] || "AI", "is-ai") : chip("Rules"));
-      tr.appendChild(source);
-      return tr;
-    }
-
-    document.querySelectorAll("[data-analyze]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        var panel = button.closest("[data-pointers]");
-        var body = panel.querySelector("[data-pointer-body]");
-        var count = panel.querySelector("[data-pointer-count]");
-        var note = panel.querySelector("[data-pointer-note]");
-        var label = button.querySelector("[data-label]");
-        button.disabled = true;
-        label.textContent = "Analyzing…";
-        var data = new FormData();
-        data.append("site", button.dataset.analyze);
-        fetch(base + "/doctor/analyze", {method: "POST", body: data, credentials: "same-origin"})
-          .then(function (response) {
-            if (!response.ok) throw new Error("HTTP " + response.status);
-            return response.json();
-          })
-          .then(function (result) {
-            body.textContent = "";
-            result.items.forEach(function (item) {
-              body.appendChild(pointerRow(item, result.provider));
-            });
-            if (!result.items.length) {
-              var empty = document.createElement("tr");
-              empty.className = "dr-pointer-empty";
-              var td = cell();
-              td.colSpan = 6;
-              td.textContent = "No serious issues found.";
-              empty.appendChild(td);
-              body.appendChild(empty);
-            }
-            count.textContent = result.items.length;
-            note.textContent = " · " + (providerNames[result.provider] || result.provider);
-            if (result.note) button.title = result.note;
-            label.textContent = "Analyzed · " + (providerNames[result.provider] || result.provider);
-            button.disabled = false;
-          })
-          .catch(function (error) {
-            label.textContent = "Failed, try again";
-            button.title = String(error);
-            button.disabled = false;
-          });
-      });
     });
 
     refresh();
