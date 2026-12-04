@@ -4,26 +4,7 @@
 {% set tones = {"applied": "success", "restored": "success", "failed": "danger", "unchanged": "secondary", "skipped": "secondary"} %}
 {% set ns = namespace(applied=0, failed=0, skipped=0) %}
 {% for a in report.actions %}{% if a.code != "CACHE" %}{% if a.status == "applied" %}{% set ns.applied = ns.applied + 1 %}{% elif a.status == "failed" %}{% set ns.failed = ns.failed + 1 %}{% else %}{% set ns.skipped = ns.skipped + 1 %}{% endif %}{% endif %}{% endfor %}
-<style>
-  .dr{--dr-radius:.9rem;--dr-ease:cubic-bezier(.2,.7,.2,1)}
-  .dr-rise{opacity:0;transform:translateY(10px);animation:dr-rise .45s var(--dr-ease) forwards;animation-delay:calc(var(--i,0)*45ms)}
-  @keyframes dr-rise{to{opacity:1;transform:none}}
-  .dr-card{border:1px solid var(--bs-border-color);border-radius:var(--dr-radius);background:var(--bs-body-bg);overflow:hidden;margin-bottom:1.25rem;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-  .dr-card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding:.9rem 1rem;border-bottom:1px solid var(--bs-border-color);background:var(--bs-tertiary-bg)}
-  .dr-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem;margin-bottom:1.25rem}
-  .dr-stat{padding:1rem;border:1px solid var(--bs-border-color);border-radius:var(--dr-radius);background:var(--bs-body-bg)}
-  .dr-stat b{display:block;font-size:1.75rem;line-height:1.1}
-  .dr-stat span{font-size:.8rem;color:var(--bs-secondary-color);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-  .dr-stat.is-good b{color:var(--bs-success)}
-  .dr-stat.is-bad b{color:var(--bs-danger)}
-  .dr-table tbody tr{transition:background .15s}
-  .dr-table tbody tr:hover{background:var(--bs-tertiary-bg)}
-  .dr-chip{display:inline-flex;align-items:center;padding:.12rem .5rem;border-radius:999px;font-size:.72rem;font-weight:600;background:var(--bs-tertiary-bg);border:1px solid var(--bs-border-color)}
-  .dr-delta{display:inline-flex;align-items:center;gap:.3rem;font-weight:700}
-  .dr-bar{display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1.25rem}
-  @media(max-width:575.98px){.dr-bar .btn{width:100%}}
-  @media(prefers-reduced-motion:reduce){.dr *{animation:none!important;transition:none!important}.dr-rise{opacity:1!important;transform:none!important}}
-</style>
+<link rel="stylesheet" href="{{ url_for('static', path='css/doctor.css') }}">
 
 <div class="dr">
   <a class="back-link" href="/doctor"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Doctor</a>

@@ -9,12 +9,16 @@ ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-5-5"
 OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
-TIMEOUT = 45
+TIMEOUT = 90
 MAX_ITEMS = 8
 MAX_TEXT = 400
 MAX_STEP = 240
 MAX_STEPS = 4
+MAX_FINDINGS = 12
+MAX_CODE_FILE = 4500
+MAX_CODE_TOTAL = 36000
 LABELS = {"anthropic": "Claude", "openai": "OpenAI"}
+AREAS = {"registration": "REG", "email": "MAIL", "payment": "PAY", "other": "AI"}
 
 SYSTEM_PROMPT = (
     "You are a Laravel 12 troubleshooting assistant helping a server administrator. "
@@ -26,9 +30,27 @@ SYSTEM_PROMPT = (
     '{"items": {"<id>": {"summary": "...", "steps": ["..."]}}}'
 )
 
+ANALYZE_PROMPT = (
+    "You are a senior Laravel 12 code reviewer helping a server administrator. "
+    "You receive redacted source files of a live site and the issues a rule scanner already found. "
+    "Find additional SERIOUS issues only. Focus on the registration and email flow: is the mail really sent, "
+    "verification link routes, queued mail without a worker, broken or missing email templates, wrong sender. "
+    "Focus on the payment gateway flow: order amount trusted from the client, success redirect marking orders paid "
+    "without server-side verification, missing webhook signature check, no idempotency so callbacks run twice, "
+    "hardcoded keys, swallowed exceptions, callbacks blocked by CSRF. "
+    "Also report other serious bugs or security holes that you can point to directly in the given code. "
+    "Skip style, naming and minor remarks. Never report something you cannot point to in a given file. "
+    "Never suggest deleting data, wiping or resetting databases, force flags, chmod 777, piping downloads into a shell, "
+    "or editing anything outside the site folder. Never repeat secrets. "
+    "Reply with JSON only, no markdown, in this shape: "
+    '{"findings": [{"severity": "error|warn", "area": "registration|email|payment|other", '
+    '"title": "...", "file": "path from the given files", "detail": "...", "fix": "..."}]}'
+)
+
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 BASE64_KEY = re.compile(r"base64:[A-Za-z0-9+/=]+")
+KEY_LIKE = re.compile(r"\b(?:sk|pk|rk|rzp)_(?:live|test)_[A-Za-z0-9]+")
 SECRET_PAIR = re.compile(r"(?i)(password|passwd|secret|token|api[_-]?key|authorization)(\"?\s*[:=]\s*\"?)[^\s\"',;&)]+")
 LONG_TOKEN = re.compile(r"\b[A-Za-z0-9_\-]{40,}\b")
 UNSAFE = re.compile(
@@ -132,6 +154,15 @@ def redact(text):
     return text[:MAX_TEXT]
 
 
+def redact_code(text, limit):
+    text = KEY_LIKE.sub("[key]", text or "")
+    text = BASE64_KEY.sub("[key]", text)
+    text = EMAIL.sub("[email]", text)
+    text = SECRET_PAIR.sub(lambda m: f"{m.group(1)}{m.group(2)}[hidden]", text)
+    text = LONG_TOKEN.sub("[token]", text)
+    return text[:limit]
+
+
 def hint_for(message):
     for pattern, text in HINTS:
         if pattern.search(message):
@@ -150,21 +181,21 @@ def post_json(url, headers, payload):
         return json.loads(response.read().decode("utf-8"))
 
 
-def call_anthropic(config, prompt):
+def call_anthropic(config, prompt, system=SYSTEM_PROMPT, max_tokens=1800):
     data = post_json(
         ANTHROPIC_URL,
         {"x-api-key": config["anthropic_key"], "anthropic-version": "2023-06-01"},
         {
             "model": config["anthropic_model"],
-            "max_tokens": 1800,
-            "system": SYSTEM_PROMPT,
+            "max_tokens": max_tokens,
+            "system": system,
             "messages": [{"role": "user", "content": prompt}],
         },
     )
     return "".join(block.get("text", "") for block in data.get("content", []) if block.get("type") == "text")
 
 
-def call_openai(config, prompt):
+def call_openai(config, prompt, system=SYSTEM_PROMPT):
     data = post_json(
         OPENAI_URL,
         {"Authorization": f"Bearer {config['openai_key']}"},
@@ -173,7 +204,7 @@ def call_openai(config, prompt):
             "temperature": 0.2,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
             ],
         },
@@ -263,3 +294,94 @@ def explain(env_file, findings, version):
         "note": "; ".join(failures),
         "items": {item["id"]: rule_item(item) for item in items},
     }
+
+
+def static_row(item):
+    return {
+        "level": item["level"],
+        "area": item["area"],
+        "code": item["code"],
+        "title": item["title"],
+        "detail": item["detail"],
+        "fix": item["fix"],
+        "file": item["file"],
+        "source": "rules",
+    }
+
+
+def build_analysis_prompt(static, files, version):
+    known = [{"code": item["code"], "title": redact(item["title"])} for item in static]
+    parts = []
+    used = 0
+    for rel, text in files:
+        chunk = redact_code(text, MAX_CODE_FILE)
+        if used + len(chunk) > MAX_CODE_TOTAL:
+            break
+        used += len(chunk)
+        parts.append(f"=== {rel} ===\n{chunk}")
+    allowed = [rel for rel, _ in files[: len(parts)]]
+    prompt = (
+        f"Laravel version: {version}\n"
+        f"Already found: {json.dumps(known, ensure_ascii=False)}\n"
+        f"Files: {json.dumps(allowed)}\n\n"
+        + "\n\n".join(parts)
+        + '\n\nReply with JSON only: {"findings": [{"severity": "error|warn", "area": "registration|email|payment|other", '
+        '"title": "...", "file": "...", "detail": "...", "fix": "..."}]}'
+    )
+    return prompt, set(allowed)
+
+
+def parse_findings(raw, allowed):
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("The reply had no JSON.")
+    data = json.loads(raw[start : end + 1])
+    entries = data.get("findings") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        raise ValueError("The reply had no findings.")
+    rows = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        title = str(entry.get("title", "")).strip()[:MAX_TEXT]
+        if not title:
+            continue
+        level = "error" if str(entry.get("severity", "")).lower() == "error" else "warn"
+        area = AREAS.get(str(entry.get("area", "")).lower(), "AI")
+        file = str(entry.get("file", "")).strip()
+        fix = str(entry.get("fix", "")).strip()[:MAX_STEP]
+        rows.append({
+            "level": level,
+            "area": area,
+            "code": "AI",
+            "title": title,
+            "detail": str(entry.get("detail", "")).strip()[:MAX_TEXT],
+            "fix": "" if UNSAFE.search(fix) else fix,
+            "file": file if file in allowed else "",
+            "source": "ai",
+        })
+        if len(rows) >= MAX_FINDINGS:
+            break
+    return rows
+
+
+def analyze(env_file, static, files, version):
+    rows = [static_row(item) for item in static]
+    order = providers(env_file)
+    config = settings(env_file)
+    failures = []
+    if order and files:
+        prompt, allowed = build_analysis_prompt(static, files, version)
+        for name in order:
+            try:
+                if name == "anthropic":
+                    raw = call_anthropic(config, prompt, ANALYZE_PROMPT, 2500)
+                else:
+                    raw = call_openai(config, prompt, ANALYZE_PROMPT)
+                found = parse_findings(raw, allowed)
+            except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+                failures.append(f"{LABELS[name]} failed: {str(error)[:80]}")
+                continue
+            return {"provider": name, "note": "; ".join(failures), "items": rows + found}
+    return {"provider": "rules", "note": "; ".join(failures), "items": rows}

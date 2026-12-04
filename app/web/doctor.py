@@ -70,6 +70,14 @@ def doctor_explain(site: str = Form(...)):
     return JSONResponse(result)
 
 
+@router.post("/analyze")
+def doctor_analyze(site: str = Form(...)):
+    result = doctor.analyze(site, doctor.load_sites())
+    if result is None:
+        raise HTTPException(status_code=404)
+    return JSONResponse(result)
+
+
 @router.post("/preview")
 def doctor_preview(request: Request, fix: list[str] = Form([])):
     if not fix:

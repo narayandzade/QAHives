@@ -4,65 +4,9 @@
 {% set tones = {"error": "danger", "warn": "warning", "info": "secondary", "ok": "success"} %}
 {% set icons = {"error": "bi-x-octagon-fill", "warn": "bi-exclamation-triangle-fill", "info": "bi-info-circle-fill", "ok": "bi-check-circle-fill"} %}
 {% set ai_labels = {"anthropic": "Claude AI", "openai": "OpenAI", "rules": "Built-in rules"} %}
+{% set area_labels = {"MAIL": "Email", "REG": "Registration", "PAY": "Payment", "AI": "Other"} %}
 {% set step = 3 if preview else (2 if scans else 1) %}
-<style>
-  .dr{--dr-radius:.9rem;--dr-ease:cubic-bezier(.2,.7,.2,1)}
-  .dr-rise{opacity:0;transform:translateY(10px);animation:dr-rise .45s var(--dr-ease) forwards;animation-delay:calc(var(--i,0)*45ms)}
-  @keyframes dr-rise{to{opacity:1;transform:none}}
-  .dr-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:1.25rem}
-  .dr-head h1{margin:0}
-  .dr-ai{display:inline-flex;align-items:center;gap:.5rem;padding:.35rem .85rem;border-radius:999px;font-size:.8125rem;font-weight:600;border:1px solid var(--bs-border-color);background:var(--bs-body-bg)}
-  .dr-dot{width:.5rem;height:.5rem;border-radius:50%;background:var(--bs-success);animation:dr-pulse 2s infinite}
-  .dr-ai[data-mode="rules"] .dr-dot{background:var(--bs-secondary);animation:none}
-  @keyframes dr-pulse{0%{box-shadow:0 0 0 0 rgba(var(--bs-success-rgb),.5)}70%{box-shadow:0 0 0 .45rem rgba(var(--bs-success-rgb),0)}100%{box-shadow:0 0 0 0 rgba(var(--bs-success-rgb),0)}}
-  .dr-steps{display:flex;gap:.5rem;list-style:none;padding:0;margin:0 0 1.5rem}
-  .dr-steps li{flex:1;display:flex;align-items:center;gap:.6rem;min-width:0;padding:.6rem .8rem;border:1px solid var(--bs-border-color);border-radius:var(--dr-radius);background:var(--bs-body-bg);color:var(--bs-secondary-color);font-weight:600;font-size:.875rem;transition:border-color .25s,box-shadow .25s,color .25s}
-  .dr-steps li b{width:1.6rem;height:1.6rem;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--bs-tertiary-bg);font-size:.8rem;transition:background .25s,color .25s}
-  .dr-steps li.is-on{color:var(--bs-body-color);border-color:var(--bs-primary);box-shadow:0 0 0 .2rem rgba(var(--bs-primary-rgb),.12)}
-  .dr-steps li.is-on b{background:var(--bs-primary);color:#fff}
-  .dr-steps li.is-done b{background:var(--bs-success);color:#fff}
-  @media(max-width:575.98px){.dr-steps li{justify-content:center;padding:.5rem}.dr-steps li span{display:none}}
-  .dr-card{border:1px solid var(--bs-border-color);border-radius:var(--dr-radius);background:var(--bs-body-bg);overflow:hidden;margin-bottom:1.25rem;box-shadow:0 1px 2px rgba(0,0,0,.04);transition:box-shadow .25s,border-color .25s}
-  .dr-card:hover{box-shadow:0 .5rem 1.25rem rgba(0,0,0,.06)}
-  .dr-card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding:.9rem 1rem;border-bottom:1px solid var(--bs-border-color);background:var(--bs-tertiary-bg)}
-  .dr-card-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding:.8rem 1rem;border-top:1px solid var(--bs-border-color)}
-  .dr-search{position:relative;min-width:12rem;flex:0 1 18rem}
-  .dr-search i{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);color:var(--bs-secondary-color);pointer-events:none}
-  .dr-search input{padding-left:2rem;border-radius:999px}
-  .dr-scroll{max-height:28rem;overflow:auto}
-  .dr-table{margin:0}
-  .dr-table tbody tr{transition:background .15s}
-  .dr-table tbody tr:hover{background:var(--bs-tertiary-bg)}
-  .dr-table label{cursor:pointer;margin:0;font-weight:600}
-  .dr-find{display:flex;gap:.85rem;padding:.95rem 1rem;border-top:1px solid var(--bs-border-color);transition:background .15s}
-  .dr-find:first-child{border-top:0}
-  .dr-find:hover{background:var(--bs-tertiary-bg)}
-  .dr-check{width:1.5rem;flex:none;padding-top:.15rem}
-  .dr-ico{font-size:1.1rem;line-height:1.4}
-  .dr-ico.is-error{color:var(--bs-danger)}
-  .dr-ico.is-warn{color:var(--bs-warning)}
-  .dr-ico.is-info{color:var(--bs-secondary)}
-  .dr-ico.is-ok{color:var(--bs-success)}
-  .dr-body{flex:1;min-width:0;overflow-wrap:anywhere}
-  .dr-chip{display:inline-flex;align-items:center;gap:.3rem;padding:.12rem .5rem;border-radius:999px;font-size:.72rem;font-weight:600;background:var(--bs-tertiary-bg);border:1px solid var(--bs-border-color);vertical-align:middle}
-  .dr-chip.is-safe{background:rgba(var(--bs-success-rgb),.12);border-color:rgba(var(--bs-success-rgb),.35);color:var(--bs-success-text-emphasis,var(--bs-success))}
-  .dr-chip.is-code{background:rgba(var(--bs-warning-rgb),.15);border-color:rgba(var(--bs-warning-rgb),.4);color:var(--bs-warning-text-emphasis,inherit)}
-  .dr-count{display:inline-flex;align-items:center;gap:.3rem;font-size:.8rem;font-weight:700}
-  .dr-aibox{margin-top:.65rem;padding:.75rem .9rem;border-radius:.7rem;background:rgba(var(--bs-primary-rgb),.06);border:1px dashed rgba(var(--bs-primary-rgb),.35);font-size:.875rem;animation:dr-rise .35s var(--dr-ease)}
-  .dr-aibox ol{margin:.35rem 0 0;padding-left:1.1rem}
-  .dr-aibox small{display:block;margin-top:.5rem;color:var(--bs-secondary-color)}
-  .dr-bar{position:sticky;bottom:.75rem;display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;padding:.75rem 1rem;margin-bottom:1.5rem;border:1px solid var(--bs-border-color);border-radius:var(--dr-radius);background:color-mix(in srgb,var(--bs-body-bg) 88%,transparent);backdrop-filter:blur(10px);box-shadow:0 .5rem 1.5rem rgba(0,0,0,.08);z-index:5}
-  @media(max-width:575.98px){.dr-bar{flex-direction:column;align-items:stretch}.dr-bar .btn{width:100%}}
-  .dr-file{border-top:1px solid var(--bs-border-color);padding:.9rem 1rem}
-  .dr-diff{margin-top:.6rem;overflow-x:auto;border-radius:.65rem;background:var(--bs-tertiary-bg);font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-  .dr-line{min-height:1.55em;padding:0 .8rem;white-space:pre}
-  .dr-line.dr-add{background:rgba(var(--bs-success-rgb),.16)}
-  .dr-line.dr-del{background:rgba(var(--bs-danger-rgb),.16)}
-  .dr-line.dr-hunk{background:rgba(var(--bs-primary-rgb),.09);color:var(--bs-secondary-color)}
-  .dr .btn{transition:transform .15s,box-shadow .2s}
-  .dr .btn:active{transform:scale(.98)}
-  @media(prefers-reduced-motion:reduce){.dr *{animation:none!important;transition:none!important}.dr-rise{opacity:1!important;transform:none!important}}
-</style>
+<link rel="stylesheet" href="{{ url_for('static', path='css/doctor.css') }}">
 
 <div class="dr">
   <div class="dr-head dr-rise">
@@ -74,7 +18,7 @@
     </span>
   </div>
 
-  <ol class="dr-steps dr-rise" style="--i:1">
+  <ol class="dr-steps dr-rise" data-i="1">
     <li class="{{ 'is-done' if step > 1 else 'is-on' }}"><b>1</b><span>Select</span></li>
     <li class="{{ 'is-done' if step > 2 else ('is-on' if step == 2 else '') }}"><b>2</b><span>Review</span></li>
     <li class="{{ 'is-on' if step == 3 else '' }}"><b>3</b><span>Preview</span></li>
@@ -82,9 +26,9 @@
   </ol>
 
   {% if not sites %}
-  <div class="alert alert-warning dr-rise" style="--i:2">No Laravel sites were detected. Set DOCTOR_SCAN_ROOTS in .env to the folder that contains your sites.</div>
+  <div class="alert alert-warning dr-rise" data-i="2">No Laravel sites were detected. Set DOCTOR_SCAN_ROOTS in .env to the folder that contains your sites.</div>
   {% elif not preview %}
-  <form method="post" action="/doctor/scan" class="dr-card dr-rise" style="--i:2" data-loading>
+  <form method="post" action="/doctor/scan" class="dr-card dr-rise" data-i="2" data-loading>
     <div class="dr-card-head">
       <div><strong>Select sites to scan</strong> <span class="text-muted small ms-1">{{ sites|length }} detected</span></div>
       <div class="dr-search">
@@ -96,7 +40,7 @@
       <table class="table align-middle dr-table">
         <thead>
           <tr>
-            <th style="width:2.5rem"><input class="form-check-input" type="checkbox" data-check-all=".site-box" aria-label="Select all sites"></th>
+            <th class="dr-col-check"><input class="form-check-input" type="checkbox" data-check-all=".site-box" aria-label="Select all sites"></th>
             <th>Site</th>
             <th class="d-none d-sm-table-cell">URL</th>
             <th class="d-none d-lg-table-cell">Path</th>
@@ -129,7 +73,8 @@
     {% for i in scan["items"] %}{% if not i.edits and i.level in ["error", "warn"] %}{% set ns.manual = ns.manual + 1 %}{% endif %}{% endfor %}
     {% set errors = scan["items"]|selectattr("level", "equalto", "error")|list|length %}
     {% set warns = scan["items"]|selectattr("level", "equalto", "warn")|list|length %}
-    <div class="dr-card dr-rise" style="--i:{{ loop.index }}" data-site="{{ scan.site.name }}">
+    {% set pointers = scan["items"]|selectattr("area", "in", ["MAIL", "REG", "PAY"])|selectattr("level", "in", ["error", "warn"])|list %}
+    <div class="dr-card dr-rise" data-i="{{ loop.index }}" data-site="{{ scan.site.name }}">
       <div class="dr-card-head">
         <span class="d-flex align-items-center gap-2 flex-wrap">
           <input class="form-check-input" type="checkbox" data-check-all=".fix-{{ scan.site.name }}" aria-label="Select all fixes for {{ scan.site.name }}">
@@ -170,6 +115,36 @@
         </div>
         {% endfor %}
       </div>
+      <div class="dr-pointers" data-pointers>
+        <div class="dr-pointers-head">
+          <span class="dr-pointers-title">
+            <strong><i class="bi bi-list-check" aria-hidden="true"></i> Issue pointers</strong>
+            <span class="dr-pointers-note"><b data-pointer-count>{{ pointers|length }}</b> found · registration email, payment gateway<span data-pointer-note></span></span>
+          </span>
+          <button class="btn btn-sm btn-outline-primary" type="button" data-analyze="{{ scan.site.name }}"><i class="bi bi-stars" aria-hidden="true"></i> <span data-label>{{ 'Find more with AI' if ai != 'rules' else 'Run smart check' }}</span></button>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0 dr-table dr-pointer-table">
+            <thead>
+              <tr><th>Level</th><th>Area</th><th>Issue</th><th class="d-none d-md-table-cell">File</th><th class="d-none d-lg-table-cell">Fix</th><th class="d-none d-sm-table-cell">Source</th></tr>
+            </thead>
+            <tbody data-pointer-body>
+              {% for i in pointers %}
+              <tr>
+                <td><span class="badge text-bg-{{ tones[i.level] }}">{{ i.level }}</span></td>
+                <td><span class="dr-chip">{{ area_labels[i.area] }}</span></td>
+                <td class="text-break"><strong>{{ i.title }}</strong>{% if i.detail %}<div class="small text-muted mt-1">{{ i.detail }}</div>{% endif %}</td>
+                <td class="d-none d-md-table-cell small text-muted text-break">{{ i.file or "-" }}</td>
+                <td class="d-none d-lg-table-cell small text-break">{{ i.fix or "-" }}</td>
+                <td class="d-none d-sm-table-cell"><span class="dr-chip">Rules</span></td>
+              </tr>
+              {% else %}
+              <tr class="dr-pointer-empty"><td colspan="6">No registration email or payment issues found. Run the check for a deeper review.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
     {% endfor %}
     <div class="dr-bar">
@@ -186,7 +161,7 @@
     {% set total = namespace(changes=0) %}
     {% for p in preview %}
     {% set total.changes = total.changes + (p.files|selectattr("status", "equalto", "change")|list|length) %}
-    <div class="dr-card dr-rise" style="--i:{{ loop.index }}">
+    <div class="dr-card dr-rise" data-i="{{ loop.index }}">
       <div class="dr-card-head">
         <strong>{{ p.site }}</strong>
         <span class="text-muted small">{{ p.version }} · {{ p.files|length }} file(s)</span>
@@ -228,7 +203,7 @@
   </form>
   {% endif %}
 
-  <div class="dr-card dr-rise" style="--i:3">
+  <div class="dr-card dr-rise" data-i="3">
     <div class="dr-card-head"><strong>Reports</strong></div>
     {% if reports %}
     <div class="table-responsive">
@@ -262,6 +237,8 @@
   (function () {
     var base = location.pathname.replace(/\/doctor(\/.*)?$/, "");
     var providerNames = {anthropic: "Claude", openai: "OpenAI", rules: "Built-in rules"};
+    var areaNames = {MAIL: "Email", REG: "Registration", PAY: "Payment", AI: "Other"};
+    var levelTones = {error: "danger", warn: "warning"};
 
     function visibleBoxes(selector) {
       return Array.prototype.filter.call(document.querySelectorAll(selector), function (item) {
@@ -368,6 +345,97 @@
             });
             label.textContent = "Explained · " + (providerNames[result.provider] || result.provider);
             if (result.note) button.title = result.note;
+          })
+          .catch(function (error) {
+            label.textContent = "Failed, try again";
+            button.title = String(error);
+            button.disabled = false;
+          });
+      });
+    });
+
+    function cell(className) {
+      var td = document.createElement("td");
+      if (className) td.className = className;
+      return td;
+    }
+
+    function chip(text, extra) {
+      var span = document.createElement("span");
+      span.className = "dr-chip" + (extra ? " " + extra : "");
+      span.textContent = text;
+      return span;
+    }
+
+    function pointerRow(item, provider) {
+      var tr = document.createElement("tr");
+      var level = cell();
+      var badge = document.createElement("span");
+      badge.className = "badge text-bg-" + (levelTones[item.level] || "secondary");
+      badge.textContent = item.level;
+      level.appendChild(badge);
+      tr.appendChild(level);
+      var area = cell();
+      area.appendChild(chip(areaNames[item.area] || "Other"));
+      tr.appendChild(area);
+      var issue = cell("text-break");
+      var title = document.createElement("strong");
+      title.textContent = item.title || "";
+      issue.appendChild(title);
+      if (item.detail) {
+        var detail = document.createElement("div");
+        detail.className = "small text-muted mt-1";
+        detail.textContent = item.detail;
+        issue.appendChild(detail);
+      }
+      tr.appendChild(issue);
+      var file = cell("d-none d-md-table-cell small text-muted text-break");
+      file.textContent = item.file || "-";
+      tr.appendChild(file);
+      var fix = cell("d-none d-lg-table-cell small text-break");
+      fix.textContent = item.fix || "-";
+      tr.appendChild(fix);
+      var source = cell("d-none d-sm-table-cell");
+      source.appendChild(item.source === "ai" ? chip(providerNames[provider] || "AI", "is-ai") : chip("Rules"));
+      tr.appendChild(source);
+      return tr;
+    }
+
+    document.querySelectorAll("[data-analyze]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var panel = button.closest("[data-pointers]");
+        var body = panel.querySelector("[data-pointer-body]");
+        var count = panel.querySelector("[data-pointer-count]");
+        var note = panel.querySelector("[data-pointer-note]");
+        var label = button.querySelector("[data-label]");
+        button.disabled = true;
+        label.textContent = "Analyzing…";
+        var data = new FormData();
+        data.append("site", button.dataset.analyze);
+        fetch(base + "/doctor/analyze", {method: "POST", body: data, credentials: "same-origin"})
+          .then(function (response) {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            return response.json();
+          })
+          .then(function (result) {
+            body.textContent = "";
+            result.items.forEach(function (item) {
+              body.appendChild(pointerRow(item, result.provider));
+            });
+            if (!result.items.length) {
+              var empty = document.createElement("tr");
+              empty.className = "dr-pointer-empty";
+              var td = cell();
+              td.colSpan = 6;
+              td.textContent = "No serious issues found.";
+              empty.appendChild(td);
+              body.appendChild(empty);
+            }
+            count.textContent = result.items.length;
+            note.textContent = " · " + (providerNames[result.provider] || result.provider);
+            if (result.note) button.title = result.note;
+            label.textContent = "Analyzed · " + (providerNames[result.provider] || result.provider);
+            button.disabled = false;
           })
           .catch(function (error) {
             label.textContent = "Failed, try again";
