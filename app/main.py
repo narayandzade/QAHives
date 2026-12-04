@@ -80,7 +80,6 @@ install(app)
 if URL_PREFIX:
     install_prefix(app, URL_PREFIX)
 
-
 @app.get("/health", tags=["system"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
