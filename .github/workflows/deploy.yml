@@ -36,7 +36,7 @@ jobs:
           script_stop: true
           script: |
             export PATH="$PATH:/usr/local/cpanel/3rdparty/lib/path-bin"
-            cd /home/upgradephpsuppor/public_html/QAHives
+            cd /home/upgradep/public_html/QAHives
             source venv/bin/activate
             git pull origin main
             alembic upgrade head
