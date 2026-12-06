@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import dotenv_values
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 
@@ -14,7 +14,7 @@ from app.services.worker import fail_stale_runs, start_worker
 from app.web import testcases, projects, runs, settings, doctor
 from app.web.auth import install
 from app.web.routes import router as web_router
-
+from sqlalchemy import text
 ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = Path(__file__).parent / "web" / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -80,6 +80,16 @@ install(app)
 if URL_PREFIX:
     install_prefix(app, URL_PREFIX)
 
-@app.get("/health", tags=["system"])
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+@app.get("/health")
+def health():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+
+        return {"status": "ok"}
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable"
+        )
