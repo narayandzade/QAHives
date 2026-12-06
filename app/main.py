@@ -15,9 +15,19 @@ from app.web import testcases, projects, runs, settings, doctor
 from app.web.auth import install
 from app.web.routes import router as web_router
 from sqlalchemy import text
+import redis.asyncio as redis
+
+
+
+
 ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = Path(__file__).parent / "web" / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
+
+redis_client = redis.from_url(
+    "redis://localhost:6379/0",
+    decode_responses=True
+)
 
 
 def read_prefix() -> str:
