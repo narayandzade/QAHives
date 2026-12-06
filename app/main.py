@@ -16,6 +16,7 @@ from app.services.worker import fail_stale_runs, start_worker
 from app.web import testcases, projects, runs, settings, doctor
 from app.web.auth import install
 from app.web.routes import router as web_router
+from app.mcp_server.http import mcp_app, session_manager
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,13 +82,14 @@ URL_PREFIX = read_prefix()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    Base.metadata.create_all(bind=engine)
-    with SessionLocal() as db:
-        seed_test_cases(db)
-        fail_stale_runs(db)
-    stop = start_worker()
-    yield
-    stop.set()
+    async with session_manager.run():
+        Base.metadata.create_all(bind=engine)
+        with SessionLocal() as db:
+            seed_test_cases(db)
+            fail_stale_runs(db)
+        stop = start_worker()
+        yield
+        stop.set()
 
 
 def install_prefix(app: FastAPI, prefix: str) -> None:
@@ -133,6 +135,7 @@ app.include_router(testcases.router)
 app.include_router(runs.router)
 app.include_router(settings.router)
 app.include_router(doctor.router)
+app.mount("/mcp", mcp_app)
 install(app)
 
 if URL_PREFIX:

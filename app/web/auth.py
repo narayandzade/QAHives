@@ -23,6 +23,7 @@ COOKIE = "qa_session"
 SHORT_TTL = 12 * 3600
 LONG_TTL = 30 * 86400
 OPEN_PREFIXES = ("/static", "/health", "/favicon.ico")
+MCP_PATH = "/mcp"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 NOTICES = {
     "signed_out": "You have been signed out.",
@@ -47,6 +48,10 @@ def safe_next(value):
 
 def is_secure(request):
     return request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+
+
+def is_mcp(path):
+    return path == MCP_PATH or path.startswith(MCP_PATH + "/")
 
 
 def set_session(response, request, user, remember):
@@ -114,7 +119,7 @@ def deny(request, had_token):
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         path = request.url.path
-        if path.startswith(OPEN_PREFIXES):
+        if path.startswith(OPEN_PREFIXES) or is_mcp(path):
             return await call_next(request)
         if request.method not in SAFE_METHODS and not same_origin(request):
             return JSONResponse({"detail": "Cross-site request blocked."}, status_code=403)

@@ -1,8 +1,12 @@
 # Project structure: QAHives
 
-Generated 2026-12-02 14:15 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
+Generated 2026-12-06 17:45 by `generate_structure.py`. Regenerate with `python generate_structure.py`.
 
-Summary: 122 files, 86 python files (15338 lines), 19 html, 6 css, 2 js.
+Summary: 128 files, 90 python files (16800 lines), 19 html, 7 css, 2 js.
+
+## Dependencies
+
+`alembic`, `cryptography`, `fastapi`, `httpx`, `jinja2`, `openpyxl`, `pydantic-settings`, `python-docx`, `python-dotenv`, `python-multipart`, `redis`, `reportlab`, `sqlalchemy`, `uvicorn`
 
 ## Entry points
 
@@ -21,6 +25,9 @@ Summary: 122 files, 86 python files (15338 lines), 19 html, 6 css, 2 js.
 
 ```text
 QAHives/
+├── .github/
+│   └── workflows/
+│       └── deploy.yml  — 45 lines
 ├── alembic/
 │   ├── versions/
 │   │   ├── a1f4c9d2b7e0_add_run_remark.py  — functions: has_column, upgrade, downgrade
@@ -38,9 +45,11 @@ QAHives/
 │   │   ├── __init__.py
 │   │   ├── config.py  — classes: Settings; functions: get_settings
 │   │   ├── credentials.py  — functions: get_login
-│   │   ├── db.py  — classes: Base; functions: get_db
+│   │   ├── db.py  — classes: Base; functions: compile_bigint_sqlite, build_engine, get_db
+│   │   ├── network.py  — functions: trust_proxy, client_ip
 │   │   ├── security.py  — functions: load_key, hash_password, verify_password, password_stamp, sign, unsign
-│   │   └── seed.py  — Idempotent seed: syncs test groups and test cases from the suite into the DB.
+│   │   ├── seed.py  — Idempotent seed: syncs test groups and test cases from the suite into the DB.
+│   │   └── throttle.py  — classes: FailureThrottle
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── activity.py  — classes: Activity
@@ -57,14 +66,15 @@ QAHives/
 │   │   └── site.py  — classes: MailConfig, CaptchaConfig, CaptchaKeys, PaymentConfig, TestUserConfig, LoginEnv +1; functions: config_template
 │   ├── services/
 │   │   ├── __init__.py
-│   │   ├── activity.py  — functions: who, client_ip, clip, dump, changes, record +6
+│   │   ├── activity.py  — functions: who, clip, dump, parse_detail, changes, record +7
 │   │   ├── auth.py  — classes: Identity; functions: dotenv_data, env_value, now, initials_of, identity, clean +12
 │   │   ├── discover.py  — Auto-discover page paths, form selectors, captcha and the shop flow of a site and store them in the DB.
 │   │   ├── discover_flow.py  — Walk a site's shop flow and report its route chain: product, cart, checkout, payment.
-│   │   ├── doctor.py  — functions: finding, ensure_dirs, digest, now, slug, load_sites +22
+│   │   ├── doctor.py  — functions: digest, now, slug, ensure_dirs, is_laravel, walk +44
 │   │   ├── export.py  — functions: clip, status_hex, summary_pairs, result_cells, group_cells, finding_cells +7
 │   │   ├── groups.py  — functions: group_titles, ensure_group
 │   │   ├── mailer.py  — classes: MailError; functions: parse_recipients, subject_line, clip, error_summary, codes_label, text_body +5
+│   │   ├── pointers.py
 │   │   ├── provision.py  — functions: detect_captcha, compute_features, runnable_codes, provision, main
 │   │   ├── report.py  — classes: ReportRow, GroupSummary, Finding, Report; functions: stamp, format_seconds, run_duration, actual_result, issue…
 │   │   ├── runner.py  — functions: credentials_env, pytest_command, main
@@ -77,6 +87,7 @@ QAHives/
 │   │   │   ├── css/
 │   │   │   │   ├── auth.css  — 536 lines
 │   │   │   │   ├── dashboard.css  — 451 lines
+│   │   │   │   ├── doctor.css  — 84 lines
 │   │   │   │   ├── main.css  — 483 lines
 │   │   │   │   ├── run_detail.css  — 363 lines
 │   │   │   │   ├── run_live.css  — 466 lines
@@ -105,9 +116,9 @@ QAHives/
 │   │   │   ├── user_form.html  — extends base.html; blocks: title, head, content
 │   │   │   └── users.html  — extends base.html; blocks: title, head, content
 │   │   ├── __init__.py
-│   │   ├── activity.py  — functions: current, to_int, activity_page, test_history_page
+│   │   ├── activity.py  — functions: current, require_admin, to_int, activity_page, purge_activity, test_history_page
 │   │   ├── auth.py  — classes: AuthMiddleware; functions: safe_next, is_secure, set_session, identity_from_cookie, same_origin, wants_json +7
-│   │   ├── doctor.py  — functions: require_enabled, render, doctor_home, doctor_scan, doctor_apply, doctor_report +1
+│   │   ├── doctor.py  — functions: require_enabled, require_admin, go, render, doctor_home, doctor_scan +4
 │   │   ├── projects.py  — functions: get_project_or_404, back, visible_config, pointer_states, testcases_groups, validate +8
 │   │   ├── routes.py  — functions: ago, duration, host_of, percent, pass_tone, run_row +2
 │   │   ├── runs.py  — functions: get_run_or_404, finished_report, notify, wants_json, page_url, result_rows +10
@@ -116,7 +127,7 @@ QAHives/
 │   │   ├── testcases.py  — functions: get_case_or_404, back, validate, validate_new, delete_blocker, render_list +8
 │   │   └── users.py  — functions: admin_only, back, render_form, list_users, new_user_form, create_user +4
 │   ├── __init__.py
-│   └── main.py  — functions: lifespan, prefix_paths, health
+│   └── main.py  — functions: rate_limiter, read_prefix, lifespan, install_prefix, health
 ├── docs/
 ├── tests/
 │   ├── helpers/
@@ -140,9 +151,10 @@ QAHives/
 │   │   │   ├── placeholders.py  — functions: available, resolve_key, substitute
 │   │   │   └── safety.py  — functions: control_text, violation
 │   │   ├── auth.py  — QA user login for flows that need a signed-in user (checkout, cart, account pages).
+│   │   ├── captcha.py  — functions: mode, hcaptcha_test_key, recaptcha_test_key, swap_key, rewrite_html, prepare +5
 │   │   ├── checkout.py  — functions: card_data, billing_data, classify, read_fields, put_text, set_select +35
 │   │   ├── forms.py  — Fill any form with QA test data, based on what each field looks like.
-│   │   ├── mailbox.py  — Test emails: unique addresses for forms, passwords, and reading the QA inbox over IMAP or Mailpit.
+│   │   ├── mailbox.py  — Test emails: unique addresses, reading the QA inbox over IMAP or Mailpit, and checking mail content and templates.
 │   │   ├── project.py  — classes: Project
 │   │   ├── shop.py  — functions: readable, js, path_of, norm, similar, parse_amount +88
 │   │   └── user.py  — classes: TestUser; functions: new_user
@@ -150,8 +162,8 @@ QAHives/
 │   │   └── qa_reporter.py  — functions: seconds_of, locator_of, timeout_sentence, expectation_sentence, bare_assert_sentence, trim +9
 │   ├── suite/
 │   │   ├── auth/
-│   │   │   ├── test_login.py  — functions: path_of, unique_email, body_text, watch_console, console_failure, solve_captcha +14
-│   │   │   └── test_register.py  — functions: path_of, test_mode_enabled, env_flag, listed, unique_email, enable_hcaptcha_test_key +31
+│   │   │   ├── test_login.py  — functions: qa_feedback_watch, env_flag, path_of, unique_email, body_text, message_text +28
+│   │   │   └── test_register.py  — functions: qa_feedback_watch, path_of, env_flag, listed, unique_email, saved_selector +38
 │   │   ├── checkout/
 │   │   │   └── test_checkout.py  — functions: test_checkout_page_opens, test_checkout_summary_matches_cart, test_checkout_empty_required_fields, test_chec…
 │   │   ├── contact/
@@ -160,12 +172,12 @@ QAHives/
 │   │   │   ├── test_cart.py  — functions: test_add_product_to_cart, test_cart_shows_added_item, test_change_quantity, test_remove_product, test_empty_…
 │   │   │   └── test_products.py  — functions: test_listing_page_loads, test_product_detail_opens_from_listing, test_price_consistent, test_search_returns_…
 │   │   └── groups.json  — 18 lines
-│   └── conftest.py  — classes: Credentials; functions: pytest_addoption, pytest_configure, pytest_collection_modifyitems, project, credential…
+│   └── conftest.py  — classes: Credentials; functions: pytest_addoption, pytest_configure, pytest_collection_modifyitems, project, credentials
+├── .env.example
 ├── .gitignore
 ├── alembic.ini  — 149 lines
-├── CLAUDE.md  — 37 lines
 ├── generate_structure.py  — classes: Project; functions: keep_dir, keep_file, iter_files, read, trim, call_name +5
-├── pyproject.toml  — 38 lines
+├── pyproject.toml  — 41 lines
 ├── README.md  — 101 lines
 └── restart.sh
 ```
@@ -176,12 +188,14 @@ QAHives/
 |---|---|---|---|
 | GET | `/health` | `health` | `app/main.py` |
 | GET | `/activity` | `activity_page` | `app/web/activity.py` |
+| POST | `/activity/purge` | `purge_activity` | `app/web/activity.py` |
 | GET | `/activity/tests/{case_id}` | `test_history_page` | `app/web/activity.py` |
 | GET | `/login` | `login_page` | `app/web/auth.py` |
 | POST | `/login` | `login` | `app/web/auth.py` |
 | POST | `/logout` | `logout` | `app/web/auth.py` |
 | GET | `/doctor` | `doctor_home` | `app/web/doctor.py` |
 | POST | `/doctor/apply` | `doctor_apply` | `app/web/doctor.py` |
+| POST | `/doctor/preview` | `doctor_preview` | `app/web/doctor.py` |
 | GET | `/doctor/reports/{rid}` | `doctor_report` | `app/web/doctor.py` |
 | POST | `/doctor/reports/{rid}/rollback` | `doctor_rollback` | `app/web/doctor.py` |
 | POST | `/doctor/scan` | `doctor_scan` | `app/web/doctor.py` |
@@ -262,6 +276,7 @@ QAHives/
 
 - `app/web/static/css/auth.css`
 - `app/web/static/css/dashboard.css`
+- `app/web/static/css/doctor.css`
 - `app/web/static/css/main.css`
 - `app/web/static/css/run_detail.css`
 - `app/web/static/css/run_live.css`
@@ -282,7 +297,6 @@ QAHives/
 | `tests/suite/auth/test_login.py` | LOG-05 | `test_login_empty_or_invalid_fields` |
 | `tests/suite/auth/test_login.py` | LOG-06 | `test_login_captcha_enforced` |
 | `tests/suite/auth/test_login.py` | LOG-07 | `test_logout` |
-| `tests/suite/auth/test_register.py` | - | `test_mode_enabled` |
 | `tests/suite/auth/test_register.py` | REG-01 | `test_register_page_loads` |
 | `tests/suite/auth/test_register.py` | REG-02 | `test_register_empty_required_fields` |
 | `tests/suite/auth/test_register.py` | REG-03 | `test_register_invalid_email_format` |
@@ -345,12 +359,16 @@ QAHives/
 
 | Variable | Used in |
 |---|---|
+| `DOCTOR_PHP` | `app/services/doctor.py` |
+| `DOCTOR_SCAN_ROOTS` | `app/services/doctor.py` |
+| `HCAPTCHA_TEST_SITEKEY` | `tests/helpers/captcha.py` |
 | `MAILPIT_API_URL` | `tests/helpers/mailbox.py` |
 | `PYTHONPATH` | `app/services/worker.py` |
 | `QA_ADDRESS` | `tests/helpers/checkout.py` |
 | `QA_BROWSER_ARGS` | `app/services/discover.py` |
 | `QA_BROWSER_PATH` | `app/services/discover.py` |
-| `QA_CAPTCHA_TIMEOUT` | `tests/suite/auth/test_login.py`, `tests/suite/auth/test_register.py`, `tests/suite/contact/test_contact_form.py` |
+| `QA_CAPTCHA_MODE` | `tests/helpers/captcha.py` |
+| `QA_CAPTCHA_TIMEOUT` | `tests/helpers/captcha.py`, `tests/suite/contact/test_contact_form.py` |
 | `QA_CARD_CVV` | `tests/helpers/checkout.py` |
 | `QA_CARD_EXPIRY` | `tests/helpers/checkout.py` |
 | `QA_CARD_NUMBER` | `tests/helpers/checkout.py` |
@@ -359,9 +377,10 @@ QAHives/
 | `QA_COUNTRY` | `tests/helpers/checkout.py` |
 | `QA_COUPON_CODE` | `tests/suite/product/test_cart.py` |
 | `QA_FIRST_NAME` | `tests/helpers/forms.py`, `tests/suite/auth/test_register.py` |
-| `QA_HCAPTCHA_TEST_MODE` | `tests/suite/auth/test_register.py` |
+| `QA_HCAPTCHA_TEST_MODE` | `tests/helpers/captcha.py` |
 | `QA_IMAP_HOST` | `tests/helpers/mailbox.py` |
 | `QA_IMAP_PASSWORD` | `tests/helpers/mailbox.py` |
+| `QA_IMAP_PORT` | `tests/helpers/mailbox.py` |
 | `QA_IMAP_USER` | `tests/helpers/mailbox.py` |
 | `QA_LAST_NAME` | `tests/helpers/forms.py` |
 | `QA_MAILPIT_API_URL` | `tests/helpers/mailbox.py` |
@@ -375,7 +394,10 @@ QAHives/
 | `QA_TEST_EMAIL` | `tests/helpers/mailbox.py`, `tests/suite/auth/test_register.py` |
 | `QA_USER_EMAIL` | `tests/conftest.py`, `tests/helpers/auth.py`, `tests/helpers/checkout.py`, `tests/helpers/shop.py` |
 | `QA_USER_PASSWORD` | `tests/conftest.py`, `tests/helpers/auth.py`, `tests/helpers/shop.py` |
+| `QA_USER_PASSWORD_FALLBACKS` | `tests/conftest.py` |
 | `QA_ZIP` | `tests/helpers/checkout.py` |
+| `RECAPTCHA_TEST_SITEKEY` | `tests/helpers/captcha.py` |
+| `TRUST_PROXY` | `app/core/network.py` |
 
 ## Internal imports
 
@@ -398,9 +420,10 @@ QAHives/
 - `app/models/user.py` → `app.core.db`, `app.models.mixins`
 - `app/schemas/pointers.py` → `app.core.db`, `app.models`, `app.models.test_case`
 - `app/schemas/site.py` → `app.schemas.pointers`
-- `app/services/activity.py` → `app.core.db`, `app.models.activity`, `app.models.project`, `app.models.run`, `app.services`
+- `app/services/activity.py` → `app.core.db`, `app.core.network`, `app.models.activity`, `app.models.project`, `app.models.run`, `app.services`
 - `app/services/auth.py` → `app.core.security`, `app.models.user`
 - `app/services/discover.py` → `app.core.db`, `app.models.project`, `app.schemas.site`, `app.services.discover_flow`
+- `app/services/doctor.py` → `app.services`
 - `app/services/export.py` → `app.services.report`
 - `app/services/groups.py` → `app.models`
 - `app/services/mailer.py` → `app.services`, `app.services.report`, `app.services.settings`
@@ -412,7 +435,7 @@ QAHives/
 - `app/services/site_sync.py` → `app.core.db`, `app.models`, `app.schemas.pointers`, `app.schemas.site`, `app.services`, `app.services.site_config`
 - `app/services/worker.py` → `app.core.db`, `app.models`, `app.services`, `app.services.runner`, `app.services.site_config`
 - `app/web/activity.py` → `app.core.db`, `app.models.test_case`, `app.models.user`, `app.services`, `app.web.templating`
-- `app/web/auth.py` → `app.core.db`, `app.core.security`, `app.models.user`, `app.services`, `app.web.activity`, `app.web.templating`, `app.web.users`
+- `app/web/auth.py` → `app.core.db`, `app.core.network`, `app.core.security`, `app.core.throttle`, `app.models.user`, `app.services`, `app.web.activity`, `app.web.templating`, `app.web.users`
 - `app/web/doctor.py` → `app.services`, `app.web.templating`
 - `app/web/projects.py` → `app.core.db`, `app.models`, `app.schemas.site`, `app.services`, `app.services.groups`, `app.services.site_config`, `app.services.site_sync`, `app.services.worker`, `app.web.templating`
 - `app/web/routes.py` → `app.core.db`, `app.models`, `app.services`, `app.web.templating`
@@ -433,7 +456,8 @@ QAHives/
 - `tests/helpers/ai/safety.py` → `tests.helpers.ai.models`
 - `tests/helpers/checkout.py` → `tests.helpers.ai.fallback`, `tests.helpers.auth`, `tests.helpers.shop`
 - `tests/helpers/shop.py` → `tests.helpers.ai.fallback`
-- `tests/suite/auth/test_register.py` → `tests.helpers.mailbox`
+- `tests/suite/auth/test_login.py` → `tests.helpers`
+- `tests/suite/auth/test_register.py` → `tests.helpers`, `tests.helpers.mailbox`
 - `tests/suite/checkout/test_checkout.py` → `tests.helpers.checkout`, `tests.helpers.shop`
 - `tests/suite/contact/test_contact_form.py` → `tests.helpers.mailbox`
 - `tests/suite/product/test_cart.py` → `tests.helpers.shop`
