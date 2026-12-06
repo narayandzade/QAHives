@@ -11,6 +11,8 @@ from app.mcp_server.server import mcp
 
 load_dotenv()
 
+DEFAULT_TOKEN = "qahives_sk_9fK7mQ2xV8nR5pL3wT6yH1cD4jB0zA9uE7gN2vX5sP8kM3rQ6tY1wF4hJ9cL0aE7uN2bX5kP8rM3vQ6tY1wH4fS9jC0dG7zB2nV5xK8pR3mT6qW1y"
+
 
 class BearerAuth:
     def __init__(self, app: ASGIApp) -> None:
@@ -21,7 +23,7 @@ class BearerAuth:
             await self.app(scope, receive, send)
             return
 
-        expected = os.environ.get("QA_MCP_TOKEN", "qahives_sk_9fK7mQ2xV8nR5pL3wT6yH1cD4jB0zA9uE7gN2vX5sP8kM3rQ6tY1wF4hJ9cL0aE7uN2bX5kP8rM3vQ6tY1wH4fS9jC0dG7zB2nV5xK8pR3mT6qW1y").strip()
+        expected = (os.environ.get("QA_MCP_TOKEN") or DEFAULT_TOKEN).strip()
         headers = dict(scope.get("headers") or [])
         header = headers.get(b"authorization", b"").decode("latin-1")
         given = header[7:].strip() if header.lower().startswith("bearer ") else ""
